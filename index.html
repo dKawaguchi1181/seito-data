@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>成鶏データ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="成鶏データ">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #eef2f6; --panel: #fff; --ink: #0f172a; --sub: #64748b; --line: #b9c6d2;
+    --main: #1c5a3c; --main-ink: #fff;
+    --info: #e3eef8; --info-ink: #17426b;
+    --ok: #dff1e4; --ok-ink: #145232;
+    --warn: #fff1d6; --warn-ink: #7a4a00;
+    --err: #fbe4e1; --err-ink: #8f1d15;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  a { color: inherit; text-decoration: none; }
+
+  header {
+    background: linear-gradient(135deg, #090d16 0%, #1e293b 100%); color: #fff;
+    padding: calc(16px + env(safe-area-inset-top)) 18px 16px;
+    border-bottom-left-radius: 22px; border-bottom-right-radius: 22px;
+    box-shadow: 0 6px 16px rgba(15,23,42,.15);
+  }
+  .co { font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+  .dept { font-size: 11px; font-weight: 600; color: #38bdf8; letter-spacing: .05em; margin-bottom: 10px; }
+  .ht { display: flex; justify-content: space-between; align-items: center; }
+  .title { font-size: 24px; font-weight: 800; letter-spacing: .08em; }
+  .date-badge { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.15); padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+  .subt { font-size: 11px; color: #94a3b8; letter-spacing: .06em; }
+
+  .sync { display: block; margin: 12px 16px 0; padding: 9px 14px; border-radius: 12px; font-size: 14px; font-weight: 700; max-width: 568px; }
+  @media (min-width: 600px) { .sync { margin-left: auto; margin-right: auto; } }
+  .sync.ok { background: var(--ok); color: var(--ok-ink); }
+  .sync.warn { background: var(--warn); color: var(--warn-ink); }
+  .sync.err { background: var(--err); color: var(--err-ink); }
+
+  .page { max-width: 600px; margin: 0 auto; padding: 14px 16px 110px; }
+  .back { display: inline-block; font-size: 15px; font-weight: 700; color: var(--main); padding: 6px 0; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 10px; }
+  h2 { margin: 0; font-size: 20px; font-weight: 700; }
+  .date { font: inherit; font-size: 17px; height: 44px; padding: 0 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); }
+  .lbl { display: block; font-size: 15px; font-weight: 700; color: var(--sub); margin-bottom: 4px; }
+  select.big { width: 100%; height: 60px; padding: 0 14px; font: inherit; font-size: 26px; font-weight: 700; border: 2px solid var(--main); border-radius: 12px; background: var(--panel); color: var(--ink); }
+  .hint { margin: 6px 2px 0; font-size: 13px; color: var(--sub); }
+
+  .msg { margin-top: 12px; padding: 12px 14px; border-radius: 12px; font-size: 15px; line-height: 1.6; white-space: pre-line; }
+  .msg[hidden] { display: none; }
+  .msg.info { background: var(--info); color: var(--info-ink); }
+  .msg.ok { background: var(--ok); color: var(--ok-ink); }
+  .msg.warn { background: var(--warn); color: var(--warn-ink); }
+  .msg.err { background: var(--err); color: var(--err-ink); }
+
+  .panel { margin-top: 14px; background: var(--panel); border-radius: 14px; padding: 6px 14px 14px; }
+  .empty { margin: 0; padding: 22px 0 10px; text-align: center; color: var(--sub); }
+  .row { display: grid; grid-template-columns: 1fr 12rem; align-items: center; gap: 10px; padding-top: 12px; }
+  .row.gap { margin-top: 14px; border-top: 1px solid #dde5ec; padding-top: 18px; }
+  .row label { font-size: 18px; font-weight: 600; }
+  .inp { display: flex; gap: 6px; }
+  .inp input { flex: 1; min-width: 0; height: 56px; padding: 0 14px; font: inherit; font-size: 24px; font-variant-numeric: tabular-nums; text-align: right; border: 2px solid var(--line); border-radius: 28px; background: #fff; color: var(--ink); }
+  .inp input.bad { border-color: #c0392b; background: #fff4f2; }
+  .sign { flex: none; width: 52px; height: 56px; font: inherit; font-size: 22px; font-weight: 700; border: 2px solid var(--line); border-radius: 28px; background: #f3f7f4; color: var(--ink); }
+  .mprev { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--info); color: var(--info-ink); font-size: 15px; line-height: 1.6; white-space: pre-line; }
+  .mprev:empty { display: none; }
+  .mprev.warn { background: var(--warn); color: var(--warn-ink); }
+
+  .house { margin-top: 12px; background: var(--panel); border-radius: 14px; padding: 10px 14px 14px; }
+  .hh { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .hh b { font-size: 26px; min-width: 2.2em; }
+  .sum { margin-left: auto; font-size: 18px; font-weight: 700; color: var(--main); font-variant-numeric: tabular-nums; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .f { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 12px; border: 2px solid var(--line); border-radius: 28px; background: #fff; }
+  .f span { font-size: 17px; font-weight: 600; color: var(--sub); }
+  .f input { flex: 1; min-width: 0; height: 100%; padding: 0; font: inherit; font-size: 24px; font-variant-numeric: tabular-nums; text-align: right; border: 0; background: transparent; color: var(--ink); }
+  .f input:focus { outline: none; }
+  .f:focus-within { outline: 3px solid #f0a400; outline-offset: 2px; }
+  .f.bad { border-color: #c0392b; background: #fff4f2; }
+
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(238,242,246,.96); border-top: 1px solid var(--line); }
+  .bar button { display: block; width: 100%; max-width: 568px; margin: 0 auto; height: 60px; font: inherit; font-size: 20px; font-weight: 700; border: 0; border-radius: 14px; background: var(--main); color: var(--main-ink); }
+  .bar button:disabled { background: #9db3a6; }
+  input:focus-visible, select:focus-visible, button:focus-visible, .date:focus-visible, a:focus-visible { outline: 3px solid #f0a400; outline-offset: 2px; }
+
+  /* ポータル */
+  .sec { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 2px 10px; }
+  .sec b { font-size: 14px; font-weight: 800; letter-spacing: .08em; }
+  .sec span { font-size: 12px; color: var(--sub); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .card { position: relative; display: flex; flex-direction: column; align-items: flex-start; background: var(--panel); border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; box-shadow: 0 2px 8px rgba(15,23,42,.04); }
+  .card:active { transform: scale(.97); background: #f8fafc; }
+  .card.wide { grid-column: span 2; flex-direction: row; align-items: center; gap: 14px; padding: 14px 16px; }
+  .card.wide .ico { margin-bottom: 0; flex: none; }
+  .ico { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 12px; }
+  .blue { background: linear-gradient(135deg, #0284c7, #38bdf8); }
+  .teal { background: linear-gradient(135deg, #0d9488, #2dd4bf); }
+  .orange { background: linear-gradient(135deg, #ea580c, #fb923c); }
+  .pale { background: #f1f5f9; border: 1.5px solid #cbd5e1; }
+  .en { font-weight: 800; font-size: 15px; letter-spacing: .04em; }
+  .ja { font-size: 12px; color: var(--sub); font-weight: 600; }
+  .badge { position: absolute; top: 12px; right: 12px; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: .05em; }
+  .b-in { background: #eff6ff; color: #0284c7; }
+  .b-net { background: #f1f5f9; color: #475569; }
+  .install { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--info); color: var(--info-ink); font-size: 14px; line-height: 1.7; }
+  footer { text-align: center; margin-top: 26px; font-size: 11px; color: #94a3b8; font-weight: 600; letter-spacing: .04em; }
+
+  /* 未送信一覧 */
+  .qi { margin-top: 10px; background: var(--panel); border-radius: 12px; padding: 12px 14px; border-left: 5px solid #f0a400; }
+  .qi.err { border-left-color: #c0392b; }
+  .qi .t { font-size: 15px; line-height: 1.6; word-break: break-all; }
+  .qi .e { margin-top: 4px; font-size: 14px; color: var(--err-ink); }
+  .qi .m { margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--sub); }
+  .qi button, .btn { font: inherit; font-size: 15px; font-weight: 700; height: 40px; padding: 0 14px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); }
+  .btn.primary { background: var(--main); border-color: var(--main); color: #fff; height: 48px; font-size: 17px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="co">株式会社 横浜ファーム 君津農場</div>
+  <div class="dept">成鶏部門 / LAYER DIVISION</div>
+  <div class="ht"><div class="title">FIELD HUB</div><div class="date-badge" id="today"></div></div>
+  <div class="subt">FARM DATA &amp; MAINTENANCE SYSTEM</div>
+</header>
+<a id="sync" class="sync ok" href="#queue"></a>
+<main id="view"></main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ===== 設定（ここだけ書き換えれば動きます） =====
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzvtM36jGqPKXJgbzeQRl6R9tpzNWmZYq5HYVxe_vZ_msrGd29FayIaTecg486sbBuM/exec';
+  const API_KEY = '349d255a32fa02d7195e2391';   // Code.gs の API_KEY と同じ文字にする
+  const LINK_VIEW = API_URL + '?page=view';
+  const LINK_REPAIR = 'https://script.google.com/macros/s/AKfycbz0Ql5paSIQLswghx4B2pCZYqAW6Ar6h5milBVkqBTLySx_p1LmVhDXj6EsyrXnazLNsA/exec';
+  const LINK_REPAIR_LIST = LINK_REPAIR + '?view=list';
+  const TIMEOUT_MS = 12000;
+
+  const HOUSES = ['1B', '2B', '3B', '4B', '5B', '6B', '7B', '3A', '4A', '5A', '6A', '7A'];
+  // kind: int=整数 / dec=小数 / signed=小数（マイナスあり）。Code.gs の FIELDS と同じ内容
+  const FIELDS = [
+    { key: 'deadUp',     group: 'dead',   label: '斃死 上',   kind: 'int' },
+    { key: 'deadDown',   group: 'dead',   label: '斃死 下',   kind: 'int' },
+    { key: 'tempMax',    group: 'temp',   label: '最高温度',  kind: 'dec' },
+    { key: 'tempMin',    group: 'temp',   label: '最低温度',  kind: 'dec' },
+    { key: 'waterToday', group: 'water',  label: '飲水 当日', kind: 'dec', except: ['7A', '7B'] },
+    { key: 'waterPrev',  group: 'water',  label: '飲水 前日', kind: 'dec', except: ['7A', '7B'] },
+    { key: 'meter',      group: 'water',  label: '飲水 メーター値', kind: 'int', only: ['7A', '7B'], max: 999999 },
+    { key: 'feedToday',  group: 'feed',   label: '飼料 当日', kind: 'dec' },
+    { key: 'feedPrev',   group: 'feed',   label: '飼料 前日', kind: 'dec' },
+    { key: 'outMax',     group: 'out',    label: '外気 最高', kind: 'signed', only: ['1B'] },
+    { key: 'outMin',     group: 'out',    label: '外気 最低', kind: 'signed', only: ['1B'] },
+    { key: 'static',     group: 'static', label: '静圧',      kind: 'signed', only: ['3A', '4A'] }
+  ];
+
+  const QK = 'seito.queue.v1', CK = 'seito.ctx.v1';
+  const WD = '日月火水木金土';
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const view = $('#view'), syncEl = $('#sync');
+  let online = null, syncing = false, lastNetError = '';
+
+  // ===== 小さな道具 =====
+  const store = {
+    get(k, def) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch (e) { return def; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  };
+  const pad = n => String(n).padStart(2, '0');
+  function todayStr() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function md(ds) { return Number(ds.slice(5, 7)) + '/' + Number(ds.slice(8, 10)); }
+  function fmt(n) { return Number(n).toLocaleString('ja-JP'); }
+  function addDays(ds, n) {
+    const t = new Date(Date.UTC(Number(ds.slice(0, 4)), Number(ds.slice(5, 7)) - 1, Number(ds.slice(8, 10)) + n));
+    return t.toISOString().slice(0, 10);
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function norm(v, kind) {
+    v = v.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[．。]/g, '.').replace(/[－−ー―]/g, '-');
+    const neg = kind === 'signed' && v.charAt(0) === '-';
+    v = v.replace(/[^0-9.]/g, '');
+    if (kind === 'int') v = v.replace(/\./g, '');
+    else { const i = v.indexOf('.'); if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, ''); }
+    return (neg ? '-' : '') + v;
+  }
+  function visibleFields(h) {
+    return FIELDS.filter(f => (!f.only || f.only.indexOf(h) >= 0) && (!f.except || f.except.indexOf(h) < 0));
+  }
+  function labelOf(f, h) { return f.key === 'static' ? h + ' 静圧' : f.label; }
+
+  // ===== 未送信キュー（この端末に保存） =====
+  const loadQ = () => store.get(QK, []);
+  const saveQ = q => store.set(QK, q);
+  function enqueue(item) { const q = loadQ(); q.push(item); return saveQ(q); }
+  function updateItem(id, patch) { const q = loadQ(); const i = q.findIndex(x => x.id === id); if (i >= 0) { Object.assign(q[i], patch); saveQ(q); } }
+  function removeItem(id) { saveQ(loadQ().filter(x => x.id !== id)); }
+
+  // ===== サーバーとの通信 =====
+  async function api(action, payload) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ key: API_KEY, action: action, payload: payload }),
+        redirect: 'follow',
+        signal: ctl.signal
+      });
+      const text = await res.text();
+      try { return JSON.parse(text); } catch (e) { throw new Error('サーバーから正しい応答がありません'); }
+    } finally { clearTimeout(t); }
+  }
+
+  async function syncAll(manual) {
+    if (syncing) return;
+    let q = loadQ();
+    if (manual) q.forEach(x => { if (x.status === 'error') updateItem(x.id, { status: 'pending', error: '' }); });
+    const todo = loadQ().filter(x => x.status === 'pending');
+    if (!todo.length) { renderSync(); return; }
+    syncing = true; renderSync();
+    let failed = false;
+    for (const it of todo) {
+      try {
+        const r = await api(it.type === 'house' ? 'save' : 'saveCount', it.payload);
+        if (r && r.ok) removeItem(it.id);
+        else updateItem(it.id, { status: 'error', error: (r && r.error) || '不明なエラー' });
+        online = true; lastNetError = '';
+      } catch (e) {
+        failed = true; online = false; lastNetError = (e && e.message) || '';
+        break;
+      }
+    }
+    syncing = false;
+    renderSync();
+    if (!failed) refreshContext();
+    if (document.getElementById('qlist')) renderQueue();
+  }
+
+  async function refreshContext() {
+    try {
+      const r = await api('context', {});
+      if (r && r.ok && r.data) { store.set(CK, { at: Date.now(), contexts: r.data.contexts || {} }); online = true; }
+    } catch (e) { /* 電波なし：何もしない */ }
+  }
+
+  function renderSync() {
+    const q = loadQ(), n = q.length, err = q.filter(x => x.status === 'error').length;
+    let cls = 'ok', txt;
+    if (syncing) { cls = 'warn'; txt = '送信中…'; }
+    else if (err) { cls = 'err'; txt = 'エラー ' + err + '件' + (n - err ? ' ／ 未送信 ' + (n - err) + '件' : '') + '（タップで確認）'; }
+    else if (n) { cls = 'warn'; txt = '未送信 ' + n + '件' + (online === false ? '（電波なし。電波のある所で開くと送信します）' : '（タップで確認）'); }
+    else { txt = online === false ? 'オフライン（入力はこの端末に保存されます）' : 'すべて送信済み'; }
+    syncEl.className = 'sync ' + cls;
+    syncEl.textContent = txt;
+  }
+
+  // ===== 7A・7B メーター値の確認表示 =====
+  function pendingMeter(house, ds) {
+    const hit = loadQ().filter(x => x.type === 'house' && x.payload.house === house && x.payload.date === ds &&
+      x.payload.values && x.payload.values.meter !== undefined);
+    return hit.length ? Number(hit[hit.length - 1].payload.values.meter) : null;
+  }
+  function meterInfo(ds, house) {
+    const pm = pendingMeter(house, addDays(ds, -1));
+    const ctx = store.get(CK, null);
+    const c = ctx && ctx.contexts && ctx.contexts[ds] && ctx.contexts[ds][house];
+    return { known: pm !== null || !!c, prev: pm !== null ? pm : (c ? c.prev : null), avg: c ? c.avg : null };
+  }
+  function meterText(info, v) {
+    if (!info.known) return { t: '前日のメーター値を取得できていません。電波のある所でアプリを開くと表示されます。', warn: false };
+    if (info.prev === null || info.prev === undefined) return { t: '前日のメーター値が無いため、使用量は計算されません。', warn: false };
+    let t = '前日のメーター値 ' + fmt(info.prev), warn = false;
+    if (v === '') return { t: t, warn: false };
+    const cur = Number(v), usage = ((cur - info.prev) % 1000000 + 1000000) % 1000000;
+    t += '\n当日 ' + fmt(cur) + ' → 使用量 ' + fmt(usage);
+    if (cur < info.prev) {
+      if (info.prev < 900000) { warn = true; t += '\n前日より小さい値です。メーターが0に戻る位置ではありません。入力を確認してください。'; }
+      else t += '（100万を超えて0に戻った計算）';
+    }
+    if (info.avg) {
+      const r = usage / info.avg;
+      if (r > 1.5 || r < 0.5) { warn = true; t += '\n直近の平均 ' + fmt(info.avg) + ' と大きく違います。入力を確認してください。'; }
+    }
+    return { t: t, warn: warn };
+  }
+
+  // ===== 画面：ホーム =====
+  function renderHome() {
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+    view.innerHTML =
+      '<div class="page">' +
+      '<div class="sec"><b>PRODUCTION DATA</b><span>電波がなくても入力できます</span></div>' +
+      '<div class="grid">' +
+      '<a class="card" href="#house"><span class="badge b-in">INPUT</span><div class="ico blue">📝</div><div class="en">HOUSE DATA</div><div class="ja">鶏舎データ入力</div></a>' +
+      '<a class="card" href="#count"><span class="badge b-in">INPUT</span><div class="ico teal">🥚</div><div class="en">COUNT LOG</div><div class="ja">個数データ入力</div></a>' +
+      '<a class="card wide" href="#queue"><div class="ico pale">📤</div><div><div class="en">UNSENT</div><div class="ja">未送信データの確認・送信</div></div></a>' +
+      '</div>' +
+      '<div class="sec"><b>ONLINE ONLY</b><span>電波のある所で使います</span></div>' +
+      '<div class="grid">' +
+      '<a class="card wide" href="' + LINK_VIEW + '" target="_blank" rel="noopener"><div class="ico pale">📊</div><div><div class="en">VIEW DATA</div><div class="ja">入力データの閲覧・確認</div></div></a>' +
+      '<a class="card" href="' + LINK_REPAIR + '" target="_blank" rel="noopener"><span class="badge b-net">REPORT</span><div class="ico orange">🔧</div><div class="en">REPAIR LOG</div><div class="ja">設備修理の入力</div></a>' +
+      '<a class="card" href="' + LINK_REPAIR_LIST + '" target="_blank" rel="noopener"><span class="badge b-net">LIST</span><div class="ico pale">📋</div><div class="en">REPAIR LIST</div><div class="ja">修理履歴の閲覧</div></a>' +
+      '</div>' +
+      (standalone ? '' :
+        '<div class="install"><b>ホーム画面に追加すると、電波がなくても開けます</b><br>' +
+        'iPhone：Safari で開き、共有ボタン →「ホーム画面に追加」<br>' +
+        'Android：Chrome のメニュー →「ホーム画面に追加」または「アプリをインストール」<br>' +
+        '追加は、電波のある事務所で、このページを開いたまま行ってください。</div>') +
+      '<footer>YOKOHAMA FARM CO., LTD. - KIMITSU FARM</footer></div>';
+  }
+
+  // ===== 画面：鶏舎データ入力 =====
+  function renderHouse() {
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>鶏舎データ入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
+      '<label class="lbl" for="house">鶏舎</label>' +
+      '<select id="house" class="big"><option value="">選択してください</option>' + HOUSES.map(h => '<option>' + h + '</option>').join('') + '</select>' +
+      '<p class="hint">外気は1B、静圧は3A・4Aを選んだときだけ表示されます。</p>' +
+      '<div id="msg" class="msg" hidden></div><div class="panel" id="rows"></div></div>' +
+      '<div class="bar"><button id="save" type="button">保存する</button></div>';
+    const dateEl = $('#date'), houseEl = $('#house'), rowsEl = $('#rows'), msgEl = $('#msg'), saveEl = $('#save');
+    dateEl.value = todayStr();
+    function showMsg(type, text, id) { msgEl.className = 'msg ' + type; msgEl.textContent = text; msgEl.dataset.id = id || ''; msgEl.hidden = false; }
+
+    function updatePreview() {
+      const el = $('#mprev'); if (!el) return;
+      const inp = $('#f_meter');
+      const r = meterText(meterInfo(dateEl.value, houseEl.value), inp ? inp.value : '');
+      el.className = 'mprev' + (r.warn ? ' warn' : ''); el.textContent = r.t;
+    }
+    function render() {
+      rowsEl.innerHTML = '';
+      const h = houseEl.value;
+      if (!h) { rowsEl.innerHTML = '<p class="empty">鶏舎を選ぶと入力欄が出ます</p>'; return; }
+      let prev = null;
+      visibleFields(h).forEach(f => {
+        const id = 'f_' + f.key;
+        const row = document.createElement('div');
+        row.className = 'row' + (prev && prev !== f.group ? ' gap' : '');
+        prev = f.group;
+        row.innerHTML = '<label for="' + id + '">' + esc(labelOf(f, h)) + '</label><div class="inp"><input id="' + id + '" data-key="' + f.key + '" data-kind="' + f.kind + '"' +
+          (f.max ? ' data-max="' + f.max + '"' : '') + ' type="text" inputmode="' + (f.kind === 'int' ? 'numeric' : 'decimal') + '" autocomplete="off" enterkeyhint="next">' +
+          (f.kind === 'signed' ? '<button type="button" class="sign" data-for="' + id + '" aria-label="マイナスを切り替え">±</button>' : '') + '</div>';
+        rowsEl.appendChild(row);
+        if (f.key === 'meter') { const pv = document.createElement('div'); pv.id = 'mprev'; pv.className = 'mprev'; rowsEl.appendChild(pv); }
+      });
+      updatePreview();
+    }
+    rowsEl.addEventListener('input', e => {
+      const el = e.target; if (el.tagName !== 'INPUT') return;
+      const n = norm(el.value, el.dataset.kind); if (n !== el.value) el.value = n;
+      el.classList.remove('bad');
+      if (el.dataset.key === 'meter') updatePreview();
+    });
+    rowsEl.addEventListener('click', e => {
+      const b = e.target.closest('.sign'); if (!b) return;
+      const el = document.getElementById(b.dataset.for);
+      el.value = el.value.charAt(0) === '-' ? el.value.slice(1) : '-' + el.value; el.focus();
+    });
+    houseEl.addEventListener('change', () => { msgEl.hidden = true; render(); });
+    dateEl.addEventListener('change', updatePreview);
+
+    saveEl.addEventListener('click', () => {
+      msgEl.hidden = true;
+      const house = houseEl.value, date = dateEl.value;
+      if (!house) { showMsg('err', '鶏舎を選んでください。'); return; }
+      if (!date) { showMsg('err', '日付を入れてください。'); return; }
+      const values = {}; let bad = null;
+      rowsEl.querySelectorAll('input').forEach(el => {
+        el.classList.remove('bad');
+        const v = el.value.trim(); if (v === '') return;
+        if (!/^-?\d+(\.\d+)?$/.test(v) || (el.dataset.max && Number(v) > Number(el.dataset.max))) { el.classList.add('bad'); bad = bad || el; return; }
+        values[el.dataset.key] = v;
+      });
+      if (bad) { bad.focus(); showMsg('err', bad.dataset.max ? 'メーター値は0〜' + bad.dataset.max + 'の整数で入力してください。' : '数字の形式を確認してください。'); return; }
+      if (('deadUp' in values) !== ('deadDown' in values)) {
+        const miss = document.getElementById('deadUp' in values ? 'f_deadDown' : 'f_deadUp');
+        miss.classList.add('bad'); miss.focus(); showMsg('err', '斃死は上と下の両方を入力してください（いなければ0）。'); return;
+      }
+      if (!Object.keys(values).length) { showMsg('err', '入力がありません。'); return; }
+
+      const summary = visibleFields(house).filter(f => f.key in values).map(f => labelOf(f, house) + ' ' + values[f.key]).join(' / ');
+      const item = { id: uid(), type: 'house', status: 'pending', createdAt: Date.now(), date: date,
+        summary: house + '（' + md(date) + '）' + summary, payload: { date: date, house: house, values: values } };
+      if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
+      houseEl.value = ''; render();
+      showMsg('info', house + '（' + md(date) + '）をこの端末に保存しました。送信しています…\n' + summary, item.id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderSync();
+      syncAll(false).then(() => {
+        if (!document.body.contains(msgEl) || msgEl.dataset.id !== item.id) return;
+        const st = loadQ().find(x => x.id === item.id);
+        if (!st) showMsg('ok', house + '（' + md(date) + '）を送信しました。\n' + summary, item.id);
+        else if (st.status === 'error') showMsg('err', '送信できませんでした：' + st.error + '\n「未送信データ」で確認してください。', item.id);
+        else showMsg('warn', house + '（' + md(date) + '）はこの端末に保存済みです。\n電波がないため未送信です。電波のある所でアプリを開くと送信します。', item.id);
+      });
+    });
+    render();
+  }
+
+  // ===== 画面：個数入力 =====
+  function renderCount() {
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>個数入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
+      '<p class="hint">入れた鶏舎だけ保存します。上と下の合計が「個数」シートに入ります。</p>' +
+      '<div id="msg" class="msg" hidden></div><div id="list"></div></div>' +
+      '<div class="bar"><button id="save" type="button">保存する</button></div>';
+    const dateEl = $('#date'), listEl = $('#list'), msgEl = $('#msg'), saveEl = $('#save');
+    dateEl.value = todayStr();
+    function showMsg(type, text, id) { msgEl.className = 'msg ' + type; msgEl.textContent = text; msgEl.dataset.id = id || ''; msgEl.hidden = false; }
+    HOUSES.forEach(h => {
+      const s = document.createElement('section'); s.className = 'house';
+      s.innerHTML = '<div class="hh"><b>' + h + '</b><span class="sum" id="sum_' + h + '"></span></div><div class="pair">' +
+        '<label class="f" id="fu_' + h + '"><span>上</span><input id="up_' + h + '" data-h="' + h + '" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="next"></label>' +
+        '<label class="f" id="fd_' + h + '"><span>下</span><input id="dn_' + h + '" data-h="' + h + '" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="next"></label></div>';
+      listEl.appendChild(s);
+    });
+    function refreshSum(h) {
+      const u = document.getElementById('up_' + h).value, d = document.getElementById('dn_' + h).value;
+      document.getElementById('sum_' + h).textContent = (u !== '' && d !== '') ? '合計 ' + fmt(Number(u) + Number(d)) : '';
+    }
+    listEl.addEventListener('input', e => {
+      const el = e.target; if (el.tagName !== 'INPUT') return;
+      const n = norm(el.value, 'int'); if (n !== el.value) el.value = n;
+      el.parentNode.classList.remove('bad'); refreshSum(el.dataset.h);
+    });
+    saveEl.addEventListener('click', () => {
+      msgEl.hidden = true;
+      listEl.querySelectorAll('.f').forEach(f => f.classList.remove('bad'));
+      const date = dateEl.value;
+      if (!date) { showMsg('err', '日付を入れてください。'); return; }
+      const values = {}, lines = []; let bad = null;
+      HOUSES.forEach(h => {
+        const u = document.getElementById('up_' + h).value, d = document.getElementById('dn_' + h).value;
+        if (u === '' && d === '') return;
+        if (u === '' || d === '') { const id = (u === '' ? 'up_' : 'dn_') + h; document.getElementById(id).parentNode.classList.add('bad'); bad = bad || document.getElementById(id); return; }
+        values[h] = { up: u, down: d }; lines.push(h + '：' + fmt(Number(u) + Number(d)));
+      });
+      if (bad) { bad.focus(); showMsg('err', '上と下の両方を入力してください（赤い欄）。'); return; }
+      if (!lines.length) { showMsg('err', '入力がありません。'); return; }
+      const item = { id: uid(), type: 'count', status: 'pending', createdAt: Date.now(), date: date,
+        summary: '個数（' + md(date) + '）' + lines.join(' / '), payload: { date: date, values: values } };
+      if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
+      listEl.querySelectorAll('input').forEach(el => { el.value = ''; });
+      HOUSES.forEach(refreshSum);
+      showMsg('info', md(date) + ' の個数をこの端末に保存しました。送信しています…\n' + lines.join('\n'), item.id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderSync();
+      syncAll(false).then(() => {
+        if (!document.body.contains(msgEl) || msgEl.dataset.id !== item.id) return;
+        const st = loadQ().find(x => x.id === item.id);
+        if (!st) showMsg('ok', md(date) + ' の個数を送信しました（合計）。\n' + lines.join('\n'), item.id);
+        else if (st.status === 'error') showMsg('err', '送信できませんでした：' + st.error + '\n「未送信データ」で確認してください。', item.id);
+        else showMsg('warn', md(date) + ' の個数はこの端末に保存済みです。\n電波がないため未送信です。電波のある所でアプリを開くと送信します。', item.id);
+      });
+    });
+  }
+
+  // ===== 画面：未送信一覧 =====
+  function renderQueue() {
+    const q = loadQ();
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>未送信データ</h2><button class="btn primary" id="go" type="button">今すぐ送信</button></div>' +
+      (lastNetError && online === false ? '<div class="msg warn">通信できませんでした：' + esc(lastNetError) + '</div>' : '') +
+      '<div id="qlist">' + (q.length ? q.map(x =>
+        '<div class="qi ' + (x.status === 'error' ? 'err' : '') + '"><div class="t">' + esc(x.summary) + '</div>' +
+        (x.status === 'error' ? '<div class="e">エラー：' + esc(x.error || '') + '</div>' : '') +
+        '<div class="m"><span>' + (x.status === 'error' ? '送信できませんでした' : '未送信') + '</span><button type="button" data-del="' + x.id + '">削除</button></div></div>'
+      ).join('') : '<p class="empty">未送信のデータはありません</p>') + '</div></div>';
+    $('#go').addEventListener('click', () => { syncAll(true); });
+    $('#qlist').addEventListener('click', e => {
+      const b = e.target.closest('[data-del]'); if (!b) return;
+      if (window.confirm('この入力を削除します。送信されていないので、スプレッドシートには入りません。よろしいですか？')) { removeItem(b.dataset.del); renderQueue(); renderSync(); }
+    });
+  }
+
+  // ===== 起動 =====
+  function route() {
+    const h = (location.hash || '#home').slice(1);
+    window.scrollTo(0, 0);
+    if (h === 'house') renderHouse(); else if (h === 'count') renderCount(); else if (h === 'queue') renderQueue(); else renderHome();
+    renderSync();
+  }
+  window.addEventListener('hashchange', route);
+  window.addEventListener('online', () => syncAll(false));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncAll(false); });
+  setInterval(() => { if (loadQ().some(x => x.status === 'pending')) syncAll(false); }, 60000);
+
+  const now = new Date();
+  $('#today').textContent = now.getFullYear() + '.' + pad(now.getMonth() + 1) + '.' + pad(now.getDate()) + ' ' + ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][now.getDay()];
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); });
+  }
+  route();
+  syncAll(false).then(() => { if (!loadQ().length) refreshContext(); });
+  refreshContext();
+})();
+</script>
+</body>
+</html>
