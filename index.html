@@ -152,6 +152,8 @@
   const LINK_VIEW = API_URL + '?page=view';
   const LINK_REPAIR = 'https://script.google.com/macros/s/AKfycbz0Ql5paSIQLswghx4B2pCZYqAW6Ar6h5milBVkqBTLySx_p1LmVhDXj6EsyrXnazLNsA/exec';
   const LINK_REPAIR_LIST = LINK_REPAIR + '?view=list';
+  const LINK_MAINT_INPUT = LINK_REPAIR + '?view=maint';
+  const LINK_MAINT_VIEW = LINK_REPAIR + '?view=report';
   const TIMEOUT_MS = 12000;
 
   const HOUSES = ['1B', '2B', '3B', '4B', '5B', '6B', '7B', '3A', '4A', '5A', '6A', '7A'];
@@ -318,6 +320,8 @@
       '<a class="card wide" href="' + LINK_VIEW + '" target="_blank" rel="noopener"><div class="ico pale">📊</div><div><div class="en">VIEW DATA</div><div class="ja">入力データの閲覧・確認</div></div></a>' +
       '<a class="card" href="' + LINK_REPAIR + '" target="_blank" rel="noopener"><span class="badge b-net">REPORT</span><div class="ico orange">🔧</div><div class="en">REPAIR LOG</div><div class="ja">設備修理の入力</div></a>' +
       '<a class="card" href="' + LINK_REPAIR_LIST + '" target="_blank" rel="noopener"><span class="badge b-net">LIST</span><div class="ico pale">📋</div><div class="en">REPAIR LIST</div><div class="ja">修理履歴の閲覧</div></a>' +
+      '<a class="card" href="' + LINK_MAINT_INPUT + '" target="_blank" rel="noopener"><span class="badge b-net">修理G</span><div class="ico orange">🛠️</div><div class="en">MAINTENANCE INPUT</div><div class="ja">スマホ用 メンテ入力</div></a>' +
+      '<a class="card" href="' + LINK_MAINT_VIEW + '" target="_blank" rel="noopener"><span class="badge b-net">修理G</span><div class="ico pale">📋</div><div class="en">MAINTENANCE VIEW</div><div class="ja">スマホ用 メンテ閲覧</div></a>' +
       '</div>' +
       (standalone ? '' :
         '<div class="install"><b>ホーム画面に追加すると、電波がなくても開けます</b><br>' +
