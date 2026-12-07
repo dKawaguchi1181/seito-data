@@ -57,6 +57,7 @@
   .lbl { display: block; font-size: 15px; font-weight: 700; color: var(--sub); margin-bottom: 4px; }
   select.big { width: 100%; height: 60px; padding: 0 14px; font: inherit; font-size: 26px; font-weight: 700; border: 2px solid var(--main); border-radius: 12px; background: var(--panel); color: var(--ink); }
   .hint { margin: 6px 2px 0; font-size: 13px; color: var(--sub); }
+  .note { margin: 4px 0 6px; padding: 10px 14px; border-radius: 12px; background: var(--warn); color: var(--warn-ink); font-size: 16px; font-weight: 700; line-height: 1.6; }
 
   .msg { margin-top: 12px; padding: 12px 14px; border-radius: 12px; font-size: 15px; line-height: 1.6; white-space: pre-line; }
   .msg[hidden] { display: none; }
@@ -82,6 +83,7 @@
   .hh { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
   .hh b { font-size: 26px; min-width: 2.2em; }
   .sum { margin-left: auto; font-size: 18px; font-weight: 700; color: var(--main); font-variant-numeric: tabular-nums; }
+  .sum.warn { color: #b45309; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .f { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 12px; border: 2px solid var(--line); border-radius: 28px; background: #fff; }
   .f span { font-size: 17px; font-weight: 600; color: var(--sub); }
@@ -100,6 +102,12 @@
   .sec b { font-size: 14px; font-weight: 800; letter-spacing: .08em; }
   .sec span { font-size: 12px; color: var(--sub); font-weight: 600; }
   .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .grid + .grid { margin-top: 12px; }
+  .grid.g3 { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .grid.g3 .card { padding: 14px 10px 12px; }
+  .grid.g3 .en { font-size: 13px; letter-spacing: .02em; }
+  .grid.g3 .ja { font-size: 11px; }
+  .grid.g3 .badge { top: 8px; right: 8px; }
   .card { position: relative; display: flex; flex-direction: column; align-items: flex-start; background: var(--panel); border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; box-shadow: 0 2px 8px rgba(15,23,42,.04); }
   .card:active { transform: scale(.97); background: #f8fafc; }
   .card.wide { grid-column: span 2; flex-direction: row; align-items: center; gap: 14px; padding: 14px 16px; }
@@ -107,6 +115,7 @@
   .ico { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 12px; }
   .blue { background: linear-gradient(135deg, #0284c7, #38bdf8); }
   .teal { background: linear-gradient(135deg, #0d9488, #2dd4bf); }
+  .purple { background: linear-gradient(135deg, #7c3aed, #a78bfa); }
   .orange { background: linear-gradient(135deg, #ea580c, #fb923c); }
   .pale { background: #f1f5f9; border: 1.5px solid #cbd5e1; }
   .en { font-weight: 800; font-size: 15px; letter-spacing: .04em; }
@@ -156,6 +165,12 @@
   const LINK_MAINT_VIEW = LINK_REPAIR + '?view=report';
   const TIMEOUT_MS = 12000;
 
+  // 卵重：3桁の入力値 → 卵重（卵重.gs の eggWeight_ と同じ式にする）
+  const EGG_DECIMALS = 1;               // 小数第何位まで表示するか（卵重.gs の EGGW_DECIMALS と同じ）
+  const EGG_MIN = 40, EGG_MAX = 80;     // この範囲を外れたら「確認」を出す（保存はできる）
+  function eggWeight(raw) { return (raw / 100 - 3.2) / 90 * 1000; }   // 例：900 → 64.4
+  function fmtW(w) { return w.toFixed(EGG_DECIMALS); }
+
   const HOUSES = ['1B', '2B', '3B', '4B', '5B', '6B', '7B', '3A', '4A', '5A', '6A', '7A'];
   // kind: int=整数 / dec=小数 / signed=小数（マイナスあり）。Code.gs の FIELDS と同じ内容
   const FIELDS = [
@@ -172,6 +187,8 @@
     { key: 'outMin',     group: 'out',    label: '外気 最低', kind: 'signed', only: ['1B'] },
     { key: 'static',     group: 'static', label: '静圧',      kind: 'signed', only: ['3A', '4A'] }
   ];
+  // 未送信データの種類 → サーバー（doPost）の操作名
+  const ACTIONS = { house: 'save', count: 'saveCount', eggw: 'saveEggW' };
 
   const QK = 'seito.queue.v1', CK = 'seito.ctx.v1';
   const WD = '日月火水木金土';
@@ -241,7 +258,7 @@
     let failed = false;
     for (const it of todo) {
       try {
-        const r = await api(it.type === 'house' ? 'save' : 'saveCount', it.payload);
+        const r = await api(ACTIONS[it.type] || 'saveCount', it.payload);
         if (r && r.ok) removeItem(it.id);
         else updateItem(it.id, { status: 'error', error: (r && r.error) || '不明なエラー' });
         online = true; lastNetError = '';
@@ -310,9 +327,12 @@
     view.innerHTML =
       '<div class="page">' +
       '<div class="sec"><b>PRODUCTION DATA</b><span>電波がなくても入力できます</span></div>' +
-      '<div class="grid">' +
+      '<div class="grid g3">' +
       '<a class="card" href="#house"><span class="badge b-in">INPUT</span><div class="ico blue">📝</div><div class="en">HOUSE DATA</div><div class="ja">鶏舎データ入力</div></a>' +
       '<a class="card" href="#count"><span class="badge b-in">INPUT</span><div class="ico teal">🥚</div><div class="en">COUNT LOG</div><div class="ja">個数データ入力</div></a>' +
+      '<a class="card" href="#eggw"><span class="badge b-in">INPUT</span><div class="ico purple">⚖️</div><div class="en">EGG WEIGHT</div><div class="ja">卵重データ入力</div></a>' +
+      '</div>' +
+      '<div class="grid">' +
       '<a class="card wide" href="#queue"><div class="ico pale">📤</div><div><div class="en">UNSENT</div><div class="ja">未送信データの確認・送信</div></div></a>' +
       '</div>' +
       '<div class="sec"><b>ONLINE ONLY</b><span>電波のある所で使います</span></div>' +
@@ -480,6 +500,79 @@
     });
   }
 
+  // ===== 画面：卵重入力 =====
+  // 3桁の数字を入れると、その場で卵重に換算して表示。送るのは3桁の値（換算はサーバー側でも同じ式で行う）
+  function renderEggW() {
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>卵重入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
+      '<div class="note">⚠ 3桁の数字で入力してください（例：900）<br>卵重は自動で計算されます（900 → ' + fmtW(eggWeight(900)) + ' g）</div>' +
+      '<p class="hint">入れた鶏舎だけ保存します。3桁入れると次の鶏舎へ進みます。</p>' +
+      '<div id="msg" class="msg" hidden></div><div id="list"></div></div>' +
+      '<div class="bar"><button id="save" type="button">保存する</button></div>';
+    const dateEl = $('#date'), listEl = $('#list'), msgEl = $('#msg'), saveEl = $('#save');
+    dateEl.value = todayStr();
+    function showMsg(type, text, id) { msgEl.className = 'msg ' + type; msgEl.textContent = text; msgEl.dataset.id = id || ''; msgEl.hidden = false; }
+    HOUSES.forEach(h => {
+      const s = document.createElement('section'); s.className = 'house';
+      s.innerHTML = '<div class="hh"><b>' + h + '</b><span class="sum" id="w_' + h + '"></span></div>' +
+        '<label class="f" id="fe_' + h + '"><span>3桁</span><input id="e_' + h + '" data-h="' + h + '" type="text" inputmode="numeric" maxlength="3" autocomplete="off" enterkeyhint="next"></label>';
+      listEl.appendChild(s);
+    });
+    function refresh(h) {
+      const v = document.getElementById('e_' + h).value, out = document.getElementById('w_' + h);
+      out.className = 'sum';
+      if (v === '') { out.textContent = ''; return; }
+      if (v.length < 3) { out.textContent = 'あと' + (3 - v.length) + '桁'; out.className = 'sum warn'; return; }
+      const w = eggWeight(Number(v));
+      const odd = w < EGG_MIN || w > EGG_MAX;
+      out.textContent = '卵重 ' + fmtW(w) + ' g' + (odd ? '（確認）' : '');
+      if (odd) out.className = 'sum warn';
+    }
+    listEl.addEventListener('input', e => {
+      const el = e.target; if (el.tagName !== 'INPUT') return;
+      const n = norm(el.value, 'int').slice(0, 3); if (n !== el.value) el.value = n;
+      el.parentNode.classList.remove('bad'); refresh(el.dataset.h);
+      if (n.length === 3) {   // 3桁そろったら次の鶏舎へ
+        const i = HOUSES.indexOf(el.dataset.h);
+        if (i >= 0 && i < HOUSES.length - 1) document.getElementById('e_' + HOUSES[i + 1]).focus();
+      }
+    });
+    saveEl.addEventListener('click', () => {
+      msgEl.hidden = true;
+      listEl.querySelectorAll('.f').forEach(f => f.classList.remove('bad'));
+      const date = dateEl.value;
+      if (!date) { showMsg('err', '日付を入れてください。'); return; }
+      const values = {}, lines = [], odd = []; let bad = null;
+      HOUSES.forEach(h => {
+        const el = document.getElementById('e_' + h), v = el.value;
+        if (v === '') return;
+        if (!/^\d{3}$/.test(v)) { el.parentNode.classList.add('bad'); bad = bad || el; return; }
+        const w = eggWeight(Number(v));
+        values[h] = v; lines.push(h + '：' + v + ' → ' + fmtW(w) + 'g');
+        if (w < EGG_MIN || w > EGG_MAX) odd.push(h + '（' + fmtW(w) + 'g）');
+      });
+      if (bad) { bad.focus(); showMsg('err', '3桁の数字で入力してください（赤い欄）。'); return; }
+      if (!lines.length) { showMsg('err', '入力がありません。'); return; }
+      if (odd.length && !window.confirm('次の卵重がふだんの範囲（' + EGG_MIN + '〜' + EGG_MAX + 'g）から外れています。\n' + odd.join('\n') + '\nこのまま保存しますか？')) return;
+      const item = { id: uid(), type: 'eggw', status: 'pending', createdAt: Date.now(), date: date,
+        summary: '卵重（' + md(date) + '）' + lines.join(' / '), payload: { date: date, values: values } };
+      if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
+      listEl.querySelectorAll('input').forEach(el => { el.value = ''; });
+      HOUSES.forEach(refresh);
+      showMsg('info', md(date) + ' の卵重をこの端末に保存しました。送信しています…\n' + lines.join('\n'), item.id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderSync();
+      syncAll(false).then(() => {
+        if (!document.body.contains(msgEl) || msgEl.dataset.id !== item.id) return;
+        const st = loadQ().find(x => x.id === item.id);
+        if (!st) showMsg('ok', md(date) + ' の卵重を送信しました。\n' + lines.join('\n'), item.id);
+        else if (st.status === 'error') showMsg('err', '送信できませんでした：' + st.error + '\n「未送信データ」で確認してください。', item.id);
+        else showMsg('warn', md(date) + ' の卵重はこの端末に保存済みです。\n電波がないため未送信です。電波のある所でアプリを開くと送信します。', item.id);
+      });
+    });
+  }
+
   // ===== 画面：未送信一覧 =====
   function renderQueue() {
     const q = loadQ();
@@ -503,7 +596,11 @@
   function route() {
     const h = (location.hash || '#home').slice(1);
     window.scrollTo(0, 0);
-    if (h === 'house') renderHouse(); else if (h === 'count') renderCount(); else if (h === 'queue') renderQueue(); else renderHome();
+    if (h === 'house') renderHouse();
+    else if (h === 'count') renderCount();
+    else if (h === 'eggw') renderEggW();
+    else if (h === 'queue') renderQueue();
+    else renderHome();
     renderSync();
   }
   window.addEventListener('hashchange', route);
