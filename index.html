@@ -619,5 +619,204 @@
   refreshContext();
 })();
 </script>
+  <!-- ===== 起動画面と季節の演出（ここから） ===== -->
+<style>
+  /* 起動画面 */
+  #splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #090d16 0%, #1e293b 100%); color: #fff; transition: opacity .6s; }
+  #splash.hide { opacity: 0; pointer-events: none; }
+  #splash img { height: 64px; width: auto; background: #fff; border-radius: 14px; padding: 6px; animation: spPop .8s ease-out both; }
+  #splash .t { margin-top: 16px; font-size: 30px; font-weight: 800; letter-spacing: .1em; animation: spUp .6s .35s ease-out both; }
+  #splash .s { margin-top: 4px; font-size: 12px; font-weight: 600; color: #38bdf8; letter-spacing: .08em; animation: spUp .6s .55s ease-out both; }
+  @keyframes spPop { 0% { opacity: 0; transform: scale(.4); } 70% { transform: scale(1.08); } 100% { opacity: 1; transform: none; } }
+  @keyframes spUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+  /* 季節の演出（タップの邪魔をしない） */
+  header { position: relative; overflow: hidden; }
+  header > *:not(.hfx) { position: relative; z-index: 1; }
+  .hfx { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+  .hfx canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #sfx { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+  #sfxTop { position: absolute; left: 0; right: 0; height: 0; pointer-events: none; z-index: 40; }
+
+  .sf { position: absolute; top: -24px; animation: sFall linear infinite; }
+  @keyframes sFall { 0% { transform: translate(0,0) rotate(0); } 25% { transform: translate(var(--dx),27vh) rotate(100deg); }
+    50% { transform: translate(0,54vh) rotate(200deg); } 75% { transform: translate(var(--dx),81vh) rotate(290deg); } 100% { transform: translate(0,110vh) rotate(380deg); } }
+  .srain { position: absolute; top: -24px; width: 1.5px; height: 14px; background: #60a5fa; opacity: .7; animation: sRain linear infinite; }
+  @keyframes sRain { to { transform: translateY(110vh); } }
+
+  .sst { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; animation: sTw ease-in-out infinite; }
+  @keyframes sTw { 0%,100% { opacity: .3; } 50% { opacity: 1; } }
+  .sms { position: absolute; height: 2px; width: 60px; border-radius: 2px; background: #e0f2fe; opacity: 0; transform-origin: left center; }
+  .sms.go { animation: sShoot 1s ease-out forwards; }
+  @keyframes sShoot { 0% { opacity: 0; transform: rotate(-30deg) translateX(0) scaleX(.2); } 15% { opacity: 1; } 100% { opacity: 0; transform: rotate(-30deg) translateX(-140px) scaleX(1); } }
+
+  .sff { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #bef264; box-shadow: 0 0 6px #bef264;
+    animation: sBlink ease-in-out infinite, sDrift ease-in-out infinite alternate; }
+  @keyframes sBlink { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
+  @keyframes sDrift { from { transform: translate(0,0); } to { transform: translate(var(--dx),var(--dy)); } }
+
+  .smoon { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 22px; width: 30px; height: 30px; border-radius: 50%;
+    background: #fef3c7; box-shadow: 0 0 18px rgba(254,243,199,.6); animation: sRise 2s ease-out both; }
+  .shalo { position: absolute; border-radius: 50%; background: #fef3c7; animation: sPulse 4s ease-in-out infinite; }
+  @keyframes sRise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+  @keyframes sPulse { 0%,100% { opacity: .08; } 50% { opacity: .2; } }
+
+  .swis { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; transform-origin: top center;
+    animation: sSway 3s ease-in-out infinite alternate; }
+  @keyframes sSway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+  .shyd { position: absolute; bottom: calc(-10px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; }
+  .shyd > div { position: absolute; width: 14px; height: 14px; border-radius: 50%; }
+
+  .ssm { position: absolute; right: 18px; bottom: 0; width: 30px; height: 34px; }
+  .ssb { position: absolute; left: 50%; transform: translateX(-50%); border-radius: 50%; background: #f1f5f9; }
+  .sse { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #facc15; box-shadow: 0 0 4px #facc15; animation: sEye 2.4s ease-in-out infinite; }
+  @keyframes sEye { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+
+  /* 端末で「視差効果を減らす」設定の人には演出を出さない */
+  @media (prefers-reduced-motion: reduce) {
+    .hfx, #sfx, #sfxTop { display: none; }
+    #splash * { animation: none !important; }
+  }
+</style>
+<script>
+(function () {
+  'use strict';
+
+  // ===== 設定 =====
+  const COUNT = 10;          // 降るものの数
+  const SPLASH_MS = 1500;    // 起動画面を出す時間（ミリ秒）
+  // テスト用：アドレスの最後に ?m=8 のように付けると、その月の演出を表示します
+  const q = location.search.match(/[?&]m=(\d+)/);
+  const MONTH = q ? Number(q[1]) : new Date().getMonth() + 1;
+
+  const R = (a, b) => a + Math.random() * (b - a);
+  function el(cls, css, parent) {
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    if (css) Object.assign(d.style, css);
+    if (parent) parent.appendChild(d);
+    return d;
+  }
+
+  // ===== 起動画面（アプリを開いた時に1回だけ。タップですぐ消える） =====
+  let seen = false;
+  try { seen = sessionStorage.getItem('fh.splash') === '1'; sessionStorage.setItem('fh.splash', '1'); } catch (e) {}
+  if (!seen) {
+    const sp = el('', null, document.body);
+    sp.id = 'splash';
+    sp.innerHTML = '<img src="image002.png" alt=""><div class="t">FIELD HUB</div><div class="s">成鶏部門 / LAYER DIVISION</div>';
+    const hide = () => { if (!sp.parentNode || sp.classList.contains('hide')) return; sp.classList.add('hide'); setTimeout(() => sp.remove(), 600); };
+    sp.addEventListener('click', hide);
+    setTimeout(hide, SPLASH_MS);
+  }
+
+  // ===== 季節の演出（ホーム画面だけ） =====
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const header = document.querySelector('header');
+  if (!header) return;
+  const hfx = el('hfx'); header.insertBefore(hfx, header.firstChild);   // ヘッダーの中（夜空）
+  const top = el('', null, document.body); top.id = 'sfxTop';            // ヘッダーのすぐ下（藤）
+  const sfx = el('', null, document.body); sfx.id = 'sfx';               // 画面全体（降るもの）
+  let timers = [], raf = 0, running = false;
+
+  function fall(c) {
+    for (let i = 0; i < COUNT; i++) {
+      const s = R(c.min, c.max);
+      const d = el('sf', { width: s + 'px', height: s * (c.h || 1) + 'px', left: R(0, 96) + '%', background: c.cols[i % c.cols.length],
+        borderRadius: c.r, border: c.bd || 'none', opacity: R(.7, 1), animationDuration: R(7, 13) + 's', animationDelay: -R(0, 13) + 's' }, sfx);
+      d.style.setProperty('--dx', R(-25, 25) + 'px');
+    }
+  }
+  function stars(n) {
+    for (let i = 0; i < n; i++) el('sst', { left: R(0, 100) + '%', top: R(0, 100) + '%', animationDuration: R(2, 5) + 's', animationDelay: -R(0, 3) + 's' }, hfx);
+  }
+  const SNOW = { min: 3, max: 7, cols: ['#f8fbff'], r: '50%', bd: '1px solid #93c5fd' };
+
+  const MONTHS = {
+    1: () => fall(SNOW),                                                                                     // 雪
+    2: () => fall({ min: 7, max: 11, cols: ['#db2777', '#f472b6', '#fbcfe8'], r: '50% 50% 50% 0' }),          // 梅
+    3: () => fall({ min: 7, max: 12, cols: ['#fbcfe8', '#fce7f3'], r: '80% 0 80% 0', bd: '1px solid #f9a8d4' }), // 桜
+    4: () => {                                                                                               // 流れ星
+      stars(12);
+      const shoot = () => {
+        const m = el('sms', { left: R(45, 95) + '%', top: R(5, 50) + '%' }, hfx);
+        requestAnimationFrame(() => m.classList.add('go'));
+        setTimeout(() => m.remove(), 1100);
+      };
+      shoot(); timers.push(setInterval(shoot, 2200));
+    },
+    5: () => {                                                                                               // 藤の花
+      top.style.top = (header.offsetTop + header.offsetHeight - 4) + 'px';
+      [[6, 6], [28, 8], [62, 7], [86, 8]].forEach(a => {
+        const w = el('swis', { left: a[0] + '%', animationDelay: -R(0, 3) + 's' }, top);
+        for (let j = 0; j < a[1]; j++) { const s = 9 - j * 0.7; el('', { width: s + 'px', height: s + 'px', borderRadius: '50%', background: j % 2 ? '#c4b5fd' : '#8b5cf6' }, w); }
+      });
+      fall({ min: 5, max: 8, cols: ['#c4b5fd', '#ddd6fe', '#8b5cf6'], r: '50%' });
+    },
+    6: () => {                                                                                               // 紫陽花（雨）
+      for (let i = 0; i < COUNT; i++) el('srain', { left: R(0, 100) + '%', animationDuration: R(.9, 1.6) + 's', animationDelay: -R(0, 1.6) + 's' }, sfx);
+      [['left', ['#60a5fa', '#2563eb', '#bfdbfe']], ['right', ['#a78bfa', '#7c3aed', '#f9a8d4']]].forEach(a => {
+        const h = el('shyd', null, sfx); h.style[a[0]] = '-12px';
+        for (let j = 0; j < 11; j++) el('', { left: R(0, 44) + 'px', top: R(0, 44) + 'px', background: a[1][j % 3] }, h);
+      });
+    },
+    7: () => {                                                                                               // 蛍
+      for (let i = 0; i < COUNT; i++) {
+        const d = el('sff', { left: R(5, 95) + '%', top: R(15, 90) + '%', animationDuration: R(2, 5) + 's,' + R(4, 8) + 's', animationDelay: -R(0, 4) + 's,0s' }, hfx);
+        d.style.setProperty('--dx', R(-30, 30) + 'px'); d.style.setProperty('--dy', R(-20, 20) + 'px');
+      }
+    },
+    8: () => {                                                                                               // 花火
+      const c = document.createElement('canvas'); hfx.appendChild(c);
+      const W = c.width = hfx.offsetWidth, H = c.height = hfx.offsetHeight, x = c.getContext('2d');
+      const cols = ['#fb923c', '#facc15', '#f472b6', '#60a5fa', '#a3e635', '#a78bfa'];
+      let ps = [];
+      const burst = () => {
+        const cx = R(30, W - 30), cy = R(20, H * 0.6), col = cols[Math.floor(R(0, cols.length))];
+        for (let i = 0; i < 30; i++) { const a = Math.PI * 2 * i / 30, v = R(.8, 1.8); ps.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: col }); }
+      };
+      burst(); timers.push(setInterval(burst, 1400));
+      (function loop() {
+        x.clearRect(0, 0, W, H);
+        ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.025; p.vx *= 0.98; p.l -= 0.014; x.globalAlpha = Math.max(p.l, 0); x.fillStyle = p.c; x.fillRect(p.x, p.y, 2, 2); });
+        ps = ps.filter(p => p.l > 0);
+        raf = requestAnimationFrame(loop);
+      })();
+    },
+    9: () => {                                                                                               // 月が煌々
+      stars(10);
+      [64, 48].forEach(s => el('shalo', { width: s + 'px', height: s + 'px', top: 'calc(' + (27 - s / 2) + 'px + env(safe-area-inset-top, 0px))', right: (37 - s / 2) + 'px' }, hfx));
+      el('smoon', null, hfx);
+    },
+    10: () => fall({ min: 8, max: 13, cols: ['#ea580c', '#dc2626', '#f59e0b', '#9a3412'], r: '0 70% 0 70%' }),  // もみじ
+    11: () => fall({ min: 10, max: 14, h: 0.75, cols: ['#f59e0b', '#fcd34d', '#ca8a04'], r: '50% 50% 4px 4px / 100% 100% 4px 4px' }), // 銀杏
+    12: () => {                                                                                              // 雪だるまの目が光る
+      fall(SNOW);
+      const s = el('ssm', null, hfx);
+      el('ssb', { width: '22px', height: '22px', bottom: '-4px' }, s);
+      el('ssb', { width: '16px', height: '16px', bottom: '14px' }, s);
+      el('sse', { left: '10px', top: '9px' }, s);
+      el('sse', { left: '17px', top: '9px' }, s);
+    }
+  };
+
+  function stop() {
+    timers.forEach(clearInterval); timers = [];
+    cancelAnimationFrame(raf);
+    hfx.innerHTML = ''; sfx.innerHTML = ''; top.innerHTML = '';
+    running = false;
+  }
+  function apply() {
+    const home = (location.hash || '#home') === '#home';
+    if (home && !running) { running = true; (MONTHS[MONTH] || function () {})(); }
+    else if (!home && running) stop();
+  }
+  window.addEventListener('hashchange', apply);
+  apply();
+})();
+</script>
+<!-- ===== 起動画面と季節の演出（ここまで） ===== -->
+
 </body>
 </html>
