@@ -1,6 +1,6 @@
 // 成鶏データ：電波がなくても画面を開けるようにする（アプリ本体を端末に保存）
 // 画面を更新したときは、下の CACHE の数字（v1 → v2）を変えると、確実に入れ替わります。
-const CACHE = 'seito-data-v2';
+const CACHE = 'seito-data-v3';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
