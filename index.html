@@ -592,7 +592,20 @@
       if (window.confirm('この入力を削除します。送信されていないので、スプレッドシートには入りません。よろしいですか？')) { removeItem(b.dataset.del); renderQueue(); renderSync(); }
     });
   }
-
+  // ===== 画面：データ閲覧メニュー =====
+  function renderViewMenu() {
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>データ閲覧</h2></div>' +
+      (online === false ? '<div class="msg warn">いまは電波がないため、開けない可能性があります。</div>' : '') +
+      '<div class="sec"><b>DATA VIEW</b><span>電波のある所で使います</span></div>' +
+      '<div class="grid">' +
+      '<a class="card" href="' + LINK_VIEW_HOUSE + '" target="_blank" rel="noopener"><span class="badge b-net">LOT</span><div class="ico pale">🐔</div><div class="en">LOT VIEW</div><div class="ja">ロット別データ閲覧</div></a>' +
+      '<a class="card" href="' + LINK_VIEW + '" target="_blank" rel="noopener"><span class="badge b-net">ITEM</span><div class="ico pale">📈</div><div class="en">ITEM VIEW</div><div class="ja">項目別データ閲覧</div></a>' +
+      '</div>' +
+      '<footer>YOKOHAMA FARM CO., LTD. - KIMITSU FARM</footer></div>';
+  }
+  
   // ===== 起動 =====
   function route() {
     const h = (location.hash || '#home').slice(1);
