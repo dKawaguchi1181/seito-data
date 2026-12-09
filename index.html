@@ -394,6 +394,7 @@
       const el = e.target; if (el.tagName !== 'INPUT') return;
       const n = norm(el.value, el.dataset.kind); if (n !== el.value) el.value = n;
       el.classList.remove('bad');
+            if ((el.dataset.key === 'tempMax' || el.dataset.key === 'tempMin') && Number(el.value) > 40) el.classList.add('bad');
       if (el.dataset.key === 'meter') updatePreview();
     });
     rowsEl.addEventListener('click', e => {
