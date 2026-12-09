@@ -417,6 +417,15 @@
         values[el.dataset.key] = v;
       });
       if (bad) { bad.focus(); showMsg('err', bad.dataset.max ? 'メーター値は0〜' + bad.dataset.max + 'の整数で入力してください。' : '数字の形式を確認してください。'); return; }
+            // 温度チェック（10〜40℃以外は保存しない）
+      for (const k of ['tempMax', 'tempMin']) {
+        if (k in values && (Number(values[k]) < 10 || Number(values[k]) > 40)) {
+          const el = document.getElementById('f_' + k);
+          el.classList.add('bad'); el.focus();
+          showMsg('err', (k === 'tempMax' ? '最高温度' : '最低温度') + 'が間違っています。');
+          return;
+        }
+      }
       if (('deadUp' in values) !== ('deadDown' in values)) {
         const miss = document.getElementById('deadUp' in values ? 'f_deadDown' : 'f_deadUp');
         miss.classList.add('bad'); miss.focus(); showMsg('err', '斃死は上と下の両方を入力してください（いなければ0）。'); return;
