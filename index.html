@@ -452,7 +452,7 @@
       if (doneHouse(date, house) && !window.confirm(house + ' は ' + md(date) + ' にすでに入力済みです。\n間違えて選んでいませんか？\nこのまま保存（上書き）しますか？')) return;
       const summary = visibleFields(house).filter(f => f.key in values).map(f => labelOf(f, house) + ' ' + values[f.key]).join(' / ');
       const item = { id: uid(), type: 'house', status: 'pending', createdAt: Date.now(), date: date,
-        summary: house + '（' + md(date) + '）' + summary, payload: { date: date, house: house, values: values } };
+              summary: house + '（' + md(date) + '）' + summary, payload: { date: date, house: house, values: values, at: Date.now() } };
       if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
             addHist(date, house); houseEl.value = ''; render();
       showMsg('info', house + '（' + md(date) + '）をこの端末に保存しました。送信しています…\n' + summary, item.id);
