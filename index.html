@@ -232,6 +232,18 @@
   function updateItem(id, patch) { const q = loadQ(); const i = q.findIndex(x => x.id === id); if (i >= 0) { Object.assign(q[i], patch); saveQ(q); } }
   function removeItem(id) { saveQ(loadQ().filter(x => x.id !== id)); }
 
+    // ===== この端末の入力履歴（送信後も残す） =====
+  const HK = 'seito.hist.v1';
+  function addHist(date, house) {
+    const cut = addDays(todayStr(), -60);
+    const h = store.get(HK, []).filter(x => x.date >= cut);
+    h.push({ date: date, house: house, at: Date.now() });
+    store.set(HK, h);
+  }
+  function doneHouse(date, house) {
+    return store.get(HK, []).some(x => x.date === date && x.house === house);
+  }
+  
   // ===== サーバーとの通信 =====
   async function api(action, payload) {
     const ctl = new AbortController();
@@ -358,14 +370,18 @@
       '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
       '<div class="top"><h2>鶏舎データ入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
       '<label class="lbl" for="house">鶏舎</label>' +
-      '<select id="house" class="big"><option value="">選択してください</option>' + HOUSES.map(h => '<option>' + h + '</option>').join('') + '</select>' +
+      '<select id="house" class="big"><option value="">選択してください</option>' + HOUSES.map(h => '<option value="' + h + '">' + h + '</option>').join('') + '</select>' +
       '<p class="hint">外気は1B、静圧は3A・4Aを選んだときだけ表示されます。</p>' +
       '<div id="msg" class="msg" hidden></div><div class="panel" id="rows"></div></div>' +
       '<div class="bar"><button id="save" type="button">保存する</button></div>';
     const dateEl = $('#date'), houseEl = $('#house'), rowsEl = $('#rows'), msgEl = $('#msg'), saveEl = $('#save');
     dateEl.value = todayStr();
     function showMsg(type, text, id) { msgEl.className = 'msg ' + type; msgEl.textContent = text; msgEl.dataset.id = id || ''; msgEl.hidden = false; }
-
+    function markHouses() {
+      Array.prototype.forEach.call(houseEl.options, o => {
+        if (o.value) o.textContent = o.value + (doneHouse(dateEl.value, o.value) ? '  ✓入力済み' : '');
+      });
+    }
     function updatePreview() {
       const el = $('#mprev'); if (!el) return;
       const inp = $('#f_meter');
@@ -373,6 +389,7 @@
       el.className = 'mprev' + (r.warn ? ' warn' : ''); el.textContent = r.t;
     }
     function render() {
+            markHouses();
       rowsEl.innerHTML = '';
       const h = houseEl.value;
       if (!h) { rowsEl.innerHTML = '<p class="empty">鶏舎を選ぶと入力欄が出ます</p>'; return; }
@@ -403,7 +420,7 @@
       el.value = el.value.charAt(0) === '-' ? el.value.slice(1) : '-' + el.value; el.focus();
     });
     houseEl.addEventListener('change', () => { msgEl.hidden = true; render(); });
-    dateEl.addEventListener('change', updatePreview);
+      dateEl.addEventListener('change', () => { updatePreview(); markHouses(); });
 
     saveEl.addEventListener('click', () => {
       msgEl.hidden = true;
@@ -432,12 +449,12 @@
         miss.classList.add('bad'); miss.focus(); showMsg('err', '斃死は上と下の両方を入力してください（いなければ0）。'); return;
       }
       if (!Object.keys(values).length) { showMsg('err', '入力がありません。'); return; }
-
+      if (doneHouse(date, house) && !window.confirm(house + ' は ' + md(date) + ' にすでに入力済みです。\n間違えて選んでいませんか？\nこのまま保存（上書き）しますか？')) return;
       const summary = visibleFields(house).filter(f => f.key in values).map(f => labelOf(f, house) + ' ' + values[f.key]).join(' / ');
       const item = { id: uid(), type: 'house', status: 'pending', createdAt: Date.now(), date: date,
         summary: house + '（' + md(date) + '）' + summary, payload: { date: date, house: house, values: values } };
       if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
-      houseEl.value = ''; render();
+            addHist(date, house); houseEl.value = ''; render();
       showMsg('info', house + '（' + md(date) + '）をこの端末に保存しました。送信しています…\n' + summary, item.id);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       renderSync();
