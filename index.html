@@ -340,11 +340,11 @@
     view.innerHTML =
       '<div class="page">' +
       '<div class="sec"><b>PRODUCTION DATA</b><span>電波がなくても入力できます</span></div>' +
-      '<div class="grid g3">' +
-      '<a class="card" href="#house"><span class="badge b-in">INPUT</span><div class="ico blue">📝</div><div class="en">HOUSE DATA</div><div class="ja">鶏舎データ入力</div></a>' +
-      '<a class="card" href="#count"><span class="badge b-in">INPUT</span><div class="ico teal">🥚</div><div class="en">COUNT LOG</div><div class="ja">個数データ入力</div></a>' +
-      '<a class="card" href="#eggw"><span class="badge b-in">INPUT</span><div class="ico purple">⚖️</div><div class="en">EGG WEIGHT</div><div class="ja">卵重データ入力</div></a>' +
+      '<div class="grid">' +
+      '<a class="card" href="#production"><div class="ico blue">🐔</div><div class="en">PRODUCTION DATA</div><div class="ja">成鶏データ（入力3種類）</div></a>' +
+      '<a class="card" href="https://dkawaguchi1181.github.io/yakuhin-production/staff.html" referrerpolicy="no-referrer"><div class="ico teal">📦</div><div class="en">薬品管理</div><div class="ja">薬品・添加物の入出庫（社員用）</div></a>' +
       '</div>' +
+      '<p class="hint">薬品管理も初回は電波のある所で、社員用の専用URLを開いてからご利用ください。</p>' +
       '<div class="grid">' +
       '<a class="card wide" href="#queue"><div class="ico pale">📤</div><div><div class="en">UNSENT</div><div class="ja">未送信データの確認・送信</div></div></a>' +
       '</div>' +
@@ -364,10 +364,27 @@
       '<footer>YOKOHAMA FARM CO., LTD. - KIMITSU FARM</footer></div>';
   }
 
+  // ===== 画面：成鶏データ入力メニュー =====
+  function renderProduction() {
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>成鶏データ入力</h2></div>' +
+      '<div class="sec"><b>PRODUCTION DATA</b><span>電波がなくても入力できます</span></div>' +
+      '<div class="grid g3">' +
+      '<a class="card" href="#house"><span class="badge b-in">INPUT</span><div class="ico blue">📝</div><div class="en">HOUSE DATA</div><div class="ja">鶏舎データ入力</div></a>' +
+      '<a class="card" href="#count"><span class="badge b-in">INPUT</span><div class="ico teal">🥚</div><div class="en">COUNT LOG</div><div class="ja">個数データ入力</div></a>' +
+      '<a class="card" href="#eggw"><span class="badge b-in">INPUT</span><div class="ico purple">⚖️</div><div class="en">EGG WEIGHT</div><div class="ja">卵重データ入力</div></a>' +
+      '</div>' +
+      '<div class="grid">' +
+      '<a class="card wide" href="#queue"><div class="ico pale">📤</div><div><div class="en">UNSENT</div><div class="ja">未送信データの確認・送信</div></div></a>' +
+      '</div>' +
+      '<footer>YOKOHAMA FARM CO., LTD. - KIMITSU FARM</footer></div>';
+  }
+
   // ===== 画面：鶏舎データ入力 =====
   function renderHouse() {
     view.innerHTML =
-      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="page"><a class="back" href="#production">‹ 成鶏データ入力</a>' +
       '<div class="top"><h2>鶏舎データ入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
       '<label class="lbl" for="house">鶏舎</label>' +
       '<select id="house" class="big"><option value="">選択してください</option>' + HOUSES.map(h => '<option value="' + h + '">' + h + '</option>').join('') + '</select>' +
@@ -472,7 +489,7 @@
   // ===== 画面：個数入力 =====
   function renderCount() {
     view.innerHTML =
-      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="page"><a class="back" href="#production">‹ 成鶏データ入力</a>' +
       '<div class="top"><h2>個数入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
       '<p class="hint">入れた鶏舎だけ保存します。上と下の合計が「個数」シートに入ります。</p>' +
       '<div id="msg" class="msg" hidden></div><div id="list"></div></div>' +
@@ -532,7 +549,7 @@
   // 3桁の数字を入れると、その場で卵重に換算して表示。送るのは3桁の値（換算はサーバー側でも同じ式で行う）
   function renderEggW() {
     view.innerHTML =
-      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="page"><a class="back" href="#production">‹ 成鶏データ入力</a>' +
       '<div class="top"><h2>卵重入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
       '<div class="note">⚠ 3桁の数字で入力してください（例：900）<br>卵重は自動で計算されます（900 → ' + fmtW(eggWeight(900)) + ' g）</div>' +
       '<p class="hint">入れた鶏舎だけ保存します。3桁入れると次の鶏舎へ進みます。</p>' +
@@ -637,7 +654,8 @@
   function route() {
     const h = (location.hash || '#home').slice(1);
     window.scrollTo(0, 0);
-    if (h === 'house') renderHouse();
+    if (h === 'production') renderProduction();
+    else if (h === 'house') renderHouse();
     else if (h === 'count') renderCount();
     else if (h === 'eggw') renderEggW();
     else if (h === 'queue') renderQueue();
