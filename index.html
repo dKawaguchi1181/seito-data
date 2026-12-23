@@ -134,6 +134,15 @@
   .qi .m { margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--sub); }
   .qi button, .btn { font: inherit; font-size: 15px; font-weight: 700; height: 40px; padding: 0 14px; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); }
   .btn.primary { background: var(--main); border-color: var(--main); color: #fff; height: 48px; font-size: 17px; }
+  /* 卵重：例外時だけ測定個数を設定 */
+  .egg-exceptions { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .egg-exceptions summary { color: var(--sub); font-size: 14px; font-weight: 600; cursor: pointer; padding: 10px 2px; }
+  .egg-ex-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px; margin: 8px 0; }
+  .egg-ex-row select, .egg-ex-row input { min-width: 0; width: 100%; height: 44px; border: 1px solid var(--line); border-radius: 9px; padding: 0 8px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+  .egg-ex-row input[aria-invalid="true"], .egg-ex-row select[aria-invalid="true"] { border: 2px solid #c0392b; background: #fff4f2; }
+  .egg-ex-row .btn { height: 44px; padding: 0 10px; }
+  .egg-ex-error { color: var(--err-ink); font-size: 14px; margin: 4px 0; }
+  .egg-ex-error:empty { display: none; }
 </style>
 </head>
 <body>
@@ -169,8 +178,8 @@
   // 卵重：3桁の入力値 → 卵重（卵重.gs の eggWeight_ と同じ式にする）
   const EGG_DECIMALS = 1;               // 小数第何位まで表示するか（卵重.gs の EGGW_DECIMALS と同じ）
   const EGG_MIN = 40, EGG_MAX = 80;     // この範囲を外れたら「確認」を出す（保存はできる）
-  function eggWeight(raw) { return (raw / 100 - 3.2) / 90 * 1000; }   // 例：900 → 64.4
-  function fmtW(w) { return w.toFixed(EGG_DECIMALS); }
+  function eggWeight(raw, count = 90) { return (raw / 100 - 3.2) / count * 1000; }   // 例：900 → 64.4
+  function fmtW(w) { const p = 10 ** EGG_DECIMALS; return (Math.round(w * p) / p).toFixed(EGG_DECIMALS); }
 
   const HOUSES = ['1B', '2B', '3B', '4B', '5B', '6B', '7B', '3A', '4A', '5A', '6A', '7A'];
   // kind: int=整数 / dec=小数 / signed=小数（マイナスあり）。Code.gs の FIELDS と同じ内容
@@ -271,7 +280,8 @@
     let failed = false;
     for (const it of todo) {
       try {
-        const r = await api(ACTIONS[it.type] || 'saveCount', it.payload);
+        const action = it.type === 'eggw' && it.payload.counts ? 'saveEggWWithCount' : (ACTIONS[it.type] || 'saveCount');
+        const r = await api(action, it.payload);
         if (r && r.ok) removeItem(it.id);
         else updateItem(it.id, { status: 'error', error: (r && r.error) || '不明なエラー' });
         online = true; lastNetError = '';
@@ -553,7 +563,11 @@
       '<div class="top"><h2>卵重入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
       '<div class="note">⚠ 3桁の数字で入力してください（例：900）<br>卵重は自動で計算されます（900 → ' + fmtW(eggWeight(900)) + ' g）</div>' +
       '<p class="hint">入れた鶏舎だけ保存します。3桁入れると次の鶏舎へ進みます。</p>' +
-      '<div id="msg" class="msg" hidden></div><div id="list"></div></div>' +
+       '<div id="msg" class="msg" hidden></div><div id="list"></div>' +
+      '<details id="eggExceptions" class="egg-exceptions"><summary id="eggExSummary">測定個数の変更（通常90個）</summary>' +
+      '<p class="hint">90個未満の鶏舎のみ設定してください。風袋は3.2kg固定です。</p>' +
+      '<div id="eggExRows"></div><div id="eggExError" class="egg-ex-error" role="alert"></div>' +
+      '<button id="eggExAdd" class="btn" type="button">＋ 鶏舎を追加</button></details></div>' +
       '<div class="bar"><button id="save" type="button">保存する</button></div>';
     const dateEl = $('#date'), listEl = $('#list'), msgEl = $('#msg'), saveEl = $('#save');
     dateEl.value = todayStr();
@@ -564,14 +578,64 @@
         '<label class="f" id="fe_' + h + '"><span>3桁</span><input id="e_' + h + '" data-h="' + h + '" type="text" inputmode="numeric" maxlength="3" autocomplete="off" enterkeyhint="next"></label>';
       listEl.appendChild(s);
     });
-    function refresh(h) {
+    const exceptionEl = $('#eggExceptions'), rowsEl = $('#eggExRows'), errorEl = $('#eggExError'), summaryEl = $('#eggExSummary');
+    function readCounts() {
+      const counts = {}, seen = new Set(), invalid = new Set();
+      let problem = '', bad = null;
+      for (const row of rowsEl.children) {
+        const sel = row.querySelector('select'), input = row.querySelector('input');
+        sel.removeAttribute('aria-invalid'); input.removeAttribute('aria-invalid');
+        const h = sel.value, v = input.value.trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+        const n = Number(v);
+        if (!h || !HOUSES.includes(h) || seen.has(h)) {
+          problem = problem || (h ? '同じ鶏舎を複数指定できません。' : '鶏舎を選択してください。');
+          sel.setAttribute('aria-invalid', 'true'); bad = bad || sel;
+          if (h) invalid.add(h);
+        }
+        if (h) seen.add(h);
+        if (!/^\d+$/.test(v) || !Number.isInteger(n) || n < 1 || n > 90) {
+          problem = problem || '測定個数は1～90の整数で入力してください。';
+          input.setAttribute('aria-invalid', 'true'); bad = bad || input;
+          if (h) invalid.add(h);
+        } else if (h) counts[h] = n;
+      }
+      invalid.forEach(h => { delete counts[h]; });
+      return { counts, invalid, problem, bad };
+    }
+    function refreshExceptions() {
+      const state = readCounts();
+      errorEl.textContent = state.problem;
+      summaryEl.textContent = '測定個数の変更（通常90個）' + (rowsEl.children.length ? '・' + rowsEl.children.length + '件設定' : '');
+      $('#eggExAdd').disabled = rowsEl.children.length >= HOUSES.length;
+      HOUSES.forEach(h => refresh(h, state));
+    }
+    function addException() {
+      if (rowsEl.children.length >= HOUSES.length) return;
+      const row = document.createElement('div'); row.className = 'egg-ex-row';
+      row.innerHTML = '<select aria-label="例外の鶏舎"><option value="">鶏舎を選択</option>' +
+        HOUSES.map(h => '<option value="' + h + '">' + h + '</option>').join('') + '</select>' +
+        '<input type="text" inputmode="numeric" autocomplete="off" aria-label="測定個数" placeholder="個数">' +
+        '<button class="btn" type="button" aria-label="この例外を削除">削除</button>';
+      row.querySelector('select').addEventListener('change', refreshExceptions);
+      row.querySelector('input').addEventListener('input', refreshExceptions);
+      row.querySelector('button').addEventListener('click', () => { row.remove(); refreshExceptions(); });
+      rowsEl.appendChild(row); refreshExceptions();
+    }
+    $('#eggExAdd').addEventListener('click', addException);
+    exceptionEl.addEventListener('toggle', () => { if (exceptionEl.open && !rowsEl.children.length) addException(); });
+    function resetExceptions() { rowsEl.replaceChildren(); exceptionEl.open = false; refreshExceptions(); }
+    function refresh(h, state = readCounts()) {
       const v = document.getElementById('e_' + h).value, out = document.getElementById('w_' + h);
       out.className = 'sum';
-      if (v === '') { out.textContent = ''; return; }
+      const count = state.counts[h] ?? 90;
+      const tag = count !== 90 ? '（' + count + '個）' : '';
+      if (state.invalid.has(h)) { out.textContent = '個数を確認'; out.className = 'sum warn'; return; }
+      if (v === '') { out.textContent = tag; return; }
       if (v.length < 3) { out.textContent = 'あと' + (3 - v.length) + '桁'; out.className = 'sum warn'; return; }
-      const w = eggWeight(Number(v));
+      if (Number(v) <= 320) { out.textContent = '風袋以下（確認）'; out.className = 'sum warn'; return; }
+      const w = eggWeight(Number(v), count);
       const odd = w < EGG_MIN || w > EGG_MAX;
-      out.textContent = '卵重 ' + fmtW(w) + ' g' + (odd ? '（確認）' : '');
+      out.textContent = '卵重 ' + fmtW(w) + ' g' + tag + (odd ? '（確認）' : '');
       if (odd) out.className = 'sum warn';
     }
     listEl.addEventListener('input', e => {
@@ -588,23 +652,32 @@
       listEl.querySelectorAll('.f').forEach(f => f.classList.remove('bad'));
       const date = dateEl.value;
       if (!date) { showMsg('err', '日付を入れてください。'); return; }
-      const values = {}, lines = [], odd = []; let bad = null;
+      const state = readCounts();
+      if (state.problem) { exceptionEl.open = true; state.bad.focus(); errorEl.textContent = state.problem; showMsg('err', state.problem); return; }
+      const counts = {}, values = {}, lines = [], odd = []; let bad = null;
+      for (const [h,n] of Object.entries(state.counts)) {
+        if (!document.getElementById('e_' + h).value) {
+          exceptionEl.open = true; errorEl.textContent = h + ' の総重量が未入力です。例外を削除するか総重量を入力してください。';
+          showMsg('err', errorEl.textContent); return;
+        }
+        if (n !== 90) counts[h] = n;
+      }
       HOUSES.forEach(h => {
         const el = document.getElementById('e_' + h), v = el.value;
         if (v === '') return;
-        if (!/^\d{3}$/.test(v)) { el.parentNode.classList.add('bad'); bad = bad || el; return; }
-        const w = eggWeight(Number(v));
-        values[h] = v; lines.push(h + '：' + v + ' → ' + fmtW(w) + 'g');
+        if (!/^\d{3}$/.test(v) || Number(v) <= 320) { el.parentNode.classList.add('bad'); bad = bad || el; return; }
+        const count = counts[h] ?? 90, w = eggWeight(Number(v), count);
+        values[h] = v; lines.push(h + '：' + v + (count !== 90 ? '（' + count + '個）' : '') + ' → ' + fmtW(w) + 'g');
         if (w < EGG_MIN || w > EGG_MAX) odd.push(h + '（' + fmtW(w) + 'g）');
       });
-      if (bad) { bad.focus(); showMsg('err', '3桁の数字で入力してください（赤い欄）。'); return; }
+      if (bad) { bad.focus(); showMsg('err', '総重量を3桁の数字（321以上）で入力してください（赤い欄）。'); return; }
       if (!lines.length) { showMsg('err', '入力がありません。'); return; }
       if (odd.length && !window.confirm('次の卵重がふだんの範囲（' + EGG_MIN + '〜' + EGG_MAX + 'g）から外れています。\n' + odd.join('\n') + '\nこのまま保存しますか？')) return;
       const item = { id: uid(), type: 'eggw', status: 'pending', createdAt: Date.now(), date: date,
-        summary: '卵重（' + md(date) + '）' + lines.join(' / '), payload: { date: date, values: values } };
+        summary: '卵重（' + md(date) + '）' + lines.join(' / '), payload: { date: date, values: values, ...(Object.keys(counts).length ? { counts, at: Date.now() } : {}) } };
       if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
       listEl.querySelectorAll('input').forEach(el => { el.value = ''; });
-      HOUSES.forEach(refresh);
+      resetExceptions();
       showMsg('info', md(date) + ' の卵重をこの端末に保存しました。送信しています…\n' + lines.join('\n'), item.id);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       renderSync();
