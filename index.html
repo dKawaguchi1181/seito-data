@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>成鶏データ</title>
+<title>成鶏データ 認証</title>
+<meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -166,7 +167,7 @@
 
   // ===== 設定（ここだけ書き換えれば動きます） =====
   const API_URL = 'https://script.google.com/macros/s/AKfycbzvtM36jGqPKXJgbzeQRl6R9tpzNWmZYq5HYVxe_vZ_msrGd29FayIaTecg486sbBuM/exec';
-  const API_KEY = '349d255a32fa02d7195e2391';   // Code.gs の API_KEY と同じ文字にする
+  // 共通キー廃止
   const LINK_VIEW = API_URL + '?page=view';         // 項目別データ閲覧
   const LINK_VIEW_HOUSE = API_URL + '?page=house';  // ロット別データ閲覧
   const LINK_REPAIR = 'https://script.google.com/macros/s/AKfycbz0Ql5paSIQLswghx4B2pCZYqAW6Ar6h5milBVkqBTLySx_p1LmVhDXj6EsyrXnazLNsA/exec';
@@ -254,14 +255,22 @@
   }
   
   // ===== サーバーとの通信 =====
-  async function api(action, payload) {
+  async function api(action, payload, requestId) {
+    if (!authSession || !authSession.token) throw new Error("端末認証が必要です");
+    const r = await authRequest({action, payload, requestId, token:authSession.token});
+    if(r.code === "AUTH_DENIED") { authBlocked(r.error); throw new Error(r.error); }
+    if(r.ok && r.expires) { authSession.expires=r.expires; store.set(AUTH_K, authSession); }
+    return r;
+  }
+  async function authRequest(req) {
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(API_URL)) throw new Error("GAS URLが未設定です");
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
     try {
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ key: API_KEY, action: action, payload: payload }),
+        body: JSON.stringify(req),
         redirect: 'follow',
         signal: ctl.signal
       });
@@ -271,7 +280,7 @@
   }
 
   async function syncAll(manual) {
-    if (syncing) return;
+    if (syncing || !authEnabled) return;
     let q = loadQ();
     if (manual) q.forEach(x => { if (x.status === 'error') updateItem(x.id, { status: 'pending', error: '' }); });
     const todo = loadQ().filter(x => x.status === 'pending');
@@ -281,7 +290,7 @@
     for (const it of todo) {
       try {
         const action = it.type === 'eggw' && it.payload.counts ? 'saveEggWWithCount' : (ACTIONS[it.type] || 'saveCount');
-        const r = await api(action, it.payload);
+        const r = await api(action, it.payload, it.id);
         if (r && r.ok) removeItem(it.id);
         else updateItem(it.id, { status: 'error', error: (r && r.error) || '不明なエラー' });
         online = true; lastNetError = '';
@@ -723,8 +732,78 @@
       '<footer>YOKOHAMA FARM CO., LTD. - KIMITSU FARM</footer></div>';
   }
   
+  // ===== 初回認証・端末管理 =====
+  const AUTH_K='seito.auth.web.v1';
+  let authSession=store.get(AUTH_K,null),authEnabled=false;
+  let authGate=null;
+  function authPanel(message,button,fn){
+    authEnabled=false;
+    if(!authGate){
+      authGate=document.createElement('div');
+      authGate.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#eef2f6;display:flex;align-items:center;justify-content:center;padding:24px;color:#0f172a';
+      document.body.appendChild(authGate);
+    }
+    authGate.replaceChildren();
+    const section=document.createElement('section');section.style.cssText='max-width:420px;background:white;border-radius:16px;padding:24px;box-shadow:0 4px 20px #0002';
+    const h=document.createElement('h2');h.textContent='成鶏データ 認証';
+    const p=document.createElement('p');p.textContent=message;section.append(h,p);
+    if(button){const b=document.createElement('button');b.className='btn primary';b.textContent=button;b.onclick=()=>{b.disabled=true;Promise.resolve(fn()).finally(()=>b.disabled=false)};section.append(b);}
+    authGate.append(section);authGate.hidden=false;
+  }
+  function authBlocked(message){
+    authSession=null;store.set(AUTH_K,null);
+    authPanel(message+' 未送信データは削除していません。','再確認する',authBoot);
+  }
+  function authBegin(){
+    authEnabled=true;if(authGate){authGate.remove();authGate=null;}
+    const q=loadQ();let changed=false;
+    q.forEach(x=>{if(x.status==='error'&&['端末認証が無効または期限切れです。管理者に連絡してください。','認証できません（API_KEYが一致しません）'].includes(x.error)){x.status='pending';x.error='';changed=true;}});
+    if(changed)saveQ(q);
+    route();syncAll(false).then(()=>{if(!loadQ().length)refreshContext()});
+  }
+  async function authBoot(){
+    const h=new URLSearchParams(location.hash.slice(1)),invite=h.get('invite');
+    if(invite){
+      authPanel('初回のみ、このブラウザを登録してください。','このブラウザを登録する',async()=>{
+        try{
+          const r=await authRequest({action:'redeem',code:invite});
+          if(!r.ok)throw new Error(r.error);
+          authSession={token:r.token,expires:r.expires};
+          if(!store.set(AUTH_K,authSession))throw new Error('ブラウザに保存できません。管理者に再発行を依頼してください。');
+          history.replaceState(null,'',location.pathname+location.search+'#home');authBegin();
+        }catch(e){authPanel(e.message||'登録できませんでした。','再確認する',authBoot);}
+      });return;
+    }
+    authSession=store.get(AUTH_K,null);
+    if(!authSession||!authSession.token){authPanel('登録されていません。管理者から発行された招待URLを開いてください。','再確認する',authBoot);return;}
+    authPanel('認証を確認しています…');
+    try{
+      const r=await authRequest({action:'check',token:authSession.token});
+      if(!r.ok){if(r.code==='AUTH_DENIED'){authBlocked(r.error);return;}throw new Error(r.error);}
+      authSession.expires=r.expires;store.set(AUTH_K,authSession);authBegin();
+    }catch(e){
+      if(authSession.expires>Date.now()){online=false;authBegin();}
+      else authPanel('電波のある所で認証を確認してください。未送信データは保持されています。','再確認する',authBoot);
+    }
+  }
+  document.addEventListener('click',async e=>{
+    const a=e.target.closest('a');if(!a)return;
+    if(!authEnabled||!a.href.startsWith(API_URL+'?page='))return;
+    e.preventDefault();
+    const next=a.href;
+    let popup=window.open('about:blank','_blank');
+    if(popup)popup.opener=null;
+    try{
+      const r=await api('handoff',{});
+      if(!r.ok)throw new Error(r.error);
+      const url=next+'#handoff='+r.code;
+      if(popup)popup.location.replace(url);else location.assign(url);
+    }catch(err){if(popup)popup.close();alert('閲覧認証に失敗しました。電波のある所で再度お試しください。');}
+  });
+
   // ===== 起動 =====
   function route() {
+    if (!authEnabled) return;
     const h = (location.hash || '#home').slice(1);
     window.scrollTo(0, 0);
     if (h === 'production') renderProduction();
@@ -747,9 +826,7 @@
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); });
   }
-  route();
-  syncAll(false).then(() => { if (!loadQ().length) refreshContext(); });
-  refreshContext();
+  authBoot();
 })();
 </script>
 <!-- ===== 起動画面と季節の演出（ここから） ===== -->
