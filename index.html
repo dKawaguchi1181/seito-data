@@ -735,24 +735,47 @@
   // ===== 初回認証・端末管理 =====
   const AUTH_K='seito.auth.web.v1';
   let authSession=store.get(AUTH_K,null),authEnabled=false;
-  let authGate=null;
-  function authPanel(message,button,fn){
+  let authGate=null,authBusy=false;
+  const authValid=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+  function authInviteCode(raw){
+    const v=String(raw||'').trim();
+    if(authValid(v))return v;
+    try{
+      const u=new URL(v);
+      if(u.origin!==location.origin||u.pathname.replace(/index\.html$/,'').replace(/\/$/,'')!=='/seito-data')return '';
+      const code=new URLSearchParams(u.hash.slice(1)).get('invite');
+      return authValid(code)?code:'';
+    }catch(_){return ''}
+  }
+  function authPanel(message,button,fn,entry=false,initial=''){
     authEnabled=false;
     if(!authGate){
       authGate=document.createElement('div');
-      authGate.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#eef2f6;display:flex;align-items:center;justify-content:center;padding:24px;color:#0f172a';
+      authGate.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#eef2f6;display:flex;align-items:center;justify-content:center;padding:20px;color:#0f172a;overflow-y:auto';
       document.body.appendChild(authGate);
     }
     authGate.replaceChildren();
-    const section=document.createElement('section');section.style.cssText='max-width:420px;background:white;border-radius:16px;padding:24px;box-shadow:0 4px 20px #0002';
+    const section=document.createElement('section');section.style.cssText='box-sizing:border-box;width:100%;max-width:420px;background:white;border-radius:16px;padding:20px;box-shadow:0 4px 20px #0002;max-height:90dvh;overflow-y:auto';
     const h=document.createElement('h2');h.textContent='成鶏データ 認証';
     const p=document.createElement('p');p.textContent=message;section.append(h,p);
-    if(button){const b=document.createElement('button');b.className='btn primary';b.textContent=button;b.onclick=()=>{b.disabled=true;Promise.resolve(fn()).finally(()=>b.disabled=false)};section.append(b);}
+    const addButton=(label,handler)=>{
+      const b=document.createElement('button');b.type='button';b.className='btn primary';b.style.cssText='width:100%;margin-top:10px';
+      b.textContent=label;b.onclick=async()=>{if(authBusy)return;b.disabled=true;try{await handler()}finally{b.disabled=false}};section.append(b);
+    };
+    if(entry){
+      const label=document.createElement('label');label.htmlFor='seitoAuthInvite';label.textContent='招待URLまたは招待コード';
+      const input=document.createElement('textarea');input.id='seitoAuthInvite';input.rows=3;input.autocomplete='off';input.autocapitalize='off';input.spellcheck=false;
+      input.style.cssText='box-sizing:border-box;width:100%;padding:10px;margin-top:6px;border:1px solid #82948a;border-radius:8px;background:#fff;color:#0f172a;font:16px sans-serif;overflow-wrap:anywhere';
+      input.placeholder='管理者から届いた招待URLを貼り付け';input.value=initial;
+      section.append(label,input);addButton('このブラウザを登録する',()=>authRegister(input.value));
+    }
+    if(button)addButton(button,fn);
+    const ver=document.createElement('small');ver.style.cssText='display:block;margin-top:12px;color:#52616d;text-align:right';ver.textContent='認証修正版 v1.1';section.append(ver);
     authGate.append(section);authGate.hidden=false;
   }
   function authBlocked(message){
     authSession=null;store.set(AUTH_K,null);
-    authPanel(message+' 未送信データは削除していません。','再確認する',authBoot);
+    authPanel(message+' 未送信データは削除していません。','再確認する',authBoot,true);
   }
   function authBegin(){
     authEnabled=true;if(authGate){authGate.remove();authGate=null;}
@@ -761,30 +784,49 @@
     if(changed)saveQ(q);
     route();syncAll(false).then(()=>{if(!loadQ().length)refreshContext()});
   }
-  async function authBoot(){
-    const h=new URLSearchParams(location.hash.slice(1)),invite=h.get('invite');
-    if(invite){
-      authPanel('初回のみ、このブラウザを登録してください。','このブラウザを登録する',async()=>{
-        try{
-          const r=await authRequest({action:'redeem',code:invite});
-          if(!r.ok)throw new Error(r.error);
-          authSession={token:r.token,expires:r.expires};
-          if(!store.set(AUTH_K,authSession))throw new Error('ブラウザに保存できません。管理者に再発行を依頼してください。');
-          history.replaceState(null,'',location.pathname+location.search+'#home');authBegin();
-        }catch(e){authPanel(e.message||'登録できませんでした。','再確認する',authBoot);}
-      });return;
+  function authClearInvite(){
+    if(new URLSearchParams(location.hash.slice(1)).has('invite')){
+      try{history.replaceState(null,'',location.pathname+location.search+'#home');}catch(_){location.hash='home';}
     }
-    authSession=store.get(AUTH_K,null);
-    if(!authSession||!authSession.token){authPanel('登録されていません。管理者から発行された招待URLを開いてください。','再確認する',authBoot);return;}
-    authPanel('認証を確認しています…');
+  }
+  async function authRegister(value){
+    if(authBusy)return;
+    const code=authInviteCode(value);
+    if(!code){authPanel('本番ポータル用の招待URLを確認してください。','再確認する',authBoot,true);return;}
+    // Check storage before consuming the one-time invitation; never touch the queue.
+    try{const k=AUTH_K+'.probe';localStorage.setItem(k,'1');localStorage.removeItem(k);}
+    catch(_){authPanel('この画面では認証情報を保存できません。','再確認する',authBoot);return;}
+    authBusy=true;authPanel('登録しています…');
     try{
+      const r=await authRequest({action:'redeem',code});
+      if(!r.ok)throw new Error(r.error||'登録できませんでした。');
+      if(!authValid(r.token)||!Number.isFinite(r.expires))throw new Error('認証応答が不正です。');
+      authSession={token:r.token,expires:r.expires};
+      if(!store.set(AUTH_K,authSession)||store.get(AUTH_K,null)?.token!==r.token)throw new Error('認証情報を保存できません。管理者に再発行を依頼してください。');
+      authClearInvite();authBegin();
+    }catch(e){authPanel((e.message||'登録できませんでした。')+' 必要に応じて新しい招待URLを使用してください。','再確認する',authBoot,true);}
+    finally{authBusy=false}
+  }
+  async function authBoot(){
+    if(authBusy)return;
+    authBusy=true;
+    const invite=new URLSearchParams(location.hash.slice(1)).get('invite');
+    try{
+      authSession=store.get(AUTH_K,null);
+      if(!authValid(authSession?.token)){
+        authPanel('初回のみ、管理者からの招待URLを貼り付けて登録してください。','再確認する',authBoot,true,authValid(invite)?invite:'');return;
+      }
+      authPanel('認証を確認しています…');
       const r=await authRequest({action:'check',token:authSession.token});
-      if(!r.ok){if(r.code==='AUTH_DENIED'){authBlocked(r.error);return;}throw new Error(r.error);}
-      authSession.expires=r.expires;store.set(AUTH_K,authSession);authBegin();
+      if(!r.ok){
+        if(r.code==='AUTH_DENIED'){authSession=null;store.set(AUTH_K,null);authPanel('登録が無効です。新しい招待URLを使用してください。未送信データは保持されています。','再確認する',authBoot,true,authValid(invite)?invite:'');return;}
+        throw new Error(r.error||'認証を確認できませんでした。');
+      }
+      authSession.expires=r.expires;store.set(AUTH_K,authSession);authClearInvite();authBegin();
     }catch(e){
-      if(authSession.expires>Date.now()){online=false;authBegin();}
-      else authPanel('電波のある所で認証を確認してください。未送信データは保持されています。','再確認する',authBoot);
-    }
+      if(authSession?.expires>Date.now()){authClearInvite();online=false;authBegin();}
+      else authPanel('電波のある所で認証を確認してください。未送信データは保持されています。','再確認する',authBoot,true,authValid(invite)?invite:'');
+    }finally{authBusy=false}
   }
   document.addEventListener('click',async e=>{
     const a=e.target.closest('a');if(!a)return;
