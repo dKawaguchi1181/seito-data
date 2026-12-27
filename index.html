@@ -361,9 +361,9 @@
       '<div class="sec"><b>PRODUCTION DATA</b><span>電波がなくても入力できます</span></div>' +
       '<div class="grid">' +
       '<a class="card" href="#production"><div class="ico blue">🐔</div><div class="en">PRODUCTION DATA</div><div class="ja">成鶏データ（入力3種類）</div></a>' +
-      '<a class="card" href="https://dkawaguchi1181.github.io/yakuhin-production/staff.html" referrerpolicy="no-referrer"><div class="ico teal">📦</div><div class="en">薬品管理</div><div class="ja">薬品・添加物の入出庫（社員用）</div></a>' +
+      '<a class="card" id="yakuhin-open" href="https://dkawaguchi1181.github.io/yakuhin-production/staff.html" referrerpolicy="no-referrer"><div class="ico teal">📦</div><div class="en">薬品管理</div><div class="ja">薬品・添加物の入出庫（社員用）</div></a>' +
       '</div>' +
-      '<p class="hint">薬品管理も初回は電波のある所で、社員用の専用URLを開いてからご利用ください。</p>' +
+      '<p class="hint">薬品管理が開けないときは、<a href="#yakuhin-setup">社員用専用URLの設定</a>（初回のみ）</p>' +
       '<div class="grid">' +
       '<a class="card wide" href="#queue"><div class="ico pale">📤</div><div><div class="en">UNSENT</div><div class="ja">未送信データの確認・送信</div></div></a>' +
       '</div>' +
@@ -381,6 +381,68 @@
         'Android：Chrome のメニュー →「ホーム画面に追加」または「アプリをインストール」<br>' +
         '追加は、電波のある事務所で、このページを開いたまま行ってください。</div>') +
       '<footer>YOKOHAMA FARM CO., LTD. - KIMITSU FARM</footer></div>';
+    $('#yakuhin-open').addEventListener('click', e => {
+      e.preventDefault();
+      if (!authEnabled) return;
+      const k = yakuhinStoredKey();
+      if (k) yakuhinOpen(k);
+      else location.hash = 'yakuhin-setup';
+    });
+  }
+
+  // 薬品管理は従来の社員用キーで認証する。ポータル認証トークンは渡さない。
+  const YAKUHIN_STAFF_URL = 'https://dkawaguchi1181.github.io/yakuhin-production/staff.html';
+  const YAKUHIN_PORTAL_K = 'seito.yakuhin.staff.v1';
+  const YAKUHIN_STAFF_K = 'yk_link_prod_v1_token:staff';
+  const yakuhinValid = v => typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v);
+  function yakuhinStoredKey() {
+    // 同じブラウザ保存領域では、既存の社員認証をそのまま使える。
+    let existing = '';
+    try { existing = localStorage.getItem(YAKUHIN_STAFF_K); } catch (_) {}
+    if (yakuhinValid(existing)) return existing;
+    const saved = store.get(YAKUHIN_PORTAL_K, null);
+    return yakuhinValid(saved) ? saved : '';
+  }
+  function yakuhinParseUrl(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      const expected = new URL(YAKUHIN_STAFF_URL);
+      if (u.origin !== expected.origin || u.pathname !== expected.pathname ||
+          u.username || u.password || u.search) return '';
+      const m = u.hash.match(/^#key=([0-9a-f]{64})$/i);
+      return m ? m[1] : '';
+    } catch (_) { return ''; }
+  }
+  function yakuhinOpen(k) {
+    if (!authEnabled) return;
+    // fragment only: キーをHTTPリクエストやクエリに含めない。
+    location.assign(YAKUHIN_STAFF_URL + (yakuhinValid(k) ? '#portalKey=' + k : ''));
+  }
+  function renderYakuhinSetup() {
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>薬品管理の専用URL設定</h2></div>' +
+      '<p>管理者から配布された薬品管理の社員用専用URLを貼り付けてください。電波のある場所で初回だけ設定します。</p>' +
+      '<form id="yakuhin-setup-form"><label for="yakuhin-url">社員用専用URL</label>' +
+      '<input id="yakuhin-url" type="password" placeholder="社員用URLを貼り付け" autocomplete="off" autocapitalize="off" spellcheck="false" required style="box-sizing:border-box;width:100%;margin:8px 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;font:16px sans-serif">' +
+      '<button class="btn primary" type="submit" style="width:100%">この端末に保存して開く</button></form>' +
+      '<p id="yakuhin-setup-msg" role="status" class="hint"></p>' +
+      '<p class="hint">薬品管理側に登録済みの場合はこちらからも開けます。</p>' +
+      '<button id="yakuhin-open-plain" class="btn" style="width:100%;margin-top:10px" type="button">登録済みの薬品画面を開く</button></div>';
+    $('#yakuhin-open-plain').onclick = () => yakuhinOpen('');
+    $('#yakuhin-setup-form').onsubmit = e => {
+      e.preventDefault();
+      if (!authEnabled) return;
+      const input = $('#yakuhin-url');
+      const k = yakuhinParseUrl(input.value);
+      const msg = $('#yakuhin-setup-msg');
+      if (!k) { msg.textContent = '薬品管理の社員用専用URLを確認してください。業者用URL・ポータル招待URLは使用できません。'; return; }
+      if (!store.set(YAKUHIN_PORTAL_K, k) || store.get(YAKUHIN_PORTAL_K, null) !== k) {
+        msg.textContent = '端末への保存に失敗しました。サイトデータは削除せず、管理者へ連絡してください。'; return;
+      }
+      input.value = '';
+      yakuhinOpen(k);
+    };
   }
 
   // ===== 画面：成鶏データ入力メニュー =====
@@ -853,6 +915,7 @@
     else if (h === 'count') renderCount();
     else if (h === 'eggw') renderEggW();
     else if (h === 'queue') renderQueue();
+    else if (h === 'yakuhin-setup') renderYakuhinSetup();
     else if (h === 'viewmenu') renderViewMenu();   // ← この行を追加
     else renderHome();
     renderSync();
