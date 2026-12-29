@@ -572,7 +572,7 @@
     view.innerHTML =
       '<div class="page"><a class="back" href="#production">‹ 成鶏データ入力</a>' +
       '<div class="top"><h2>個数入力</h2><input id="date" class="date" type="date" aria-label="日付"></div>' +
-      '<p class="hint">入れた鶏舎だけ保存します。上と下の合計が「個数」シートに入ります。</p>' +
+      '<p class="hint">空欄は0で計算します。上下とも空欄の鶏舎は、未登録の場合だけ0を保存します（入力済みは保持）。</p>' +
       '<div id="msg" class="msg" hidden></div><div id="list"></div></div>' +
       '<div class="bar"><button id="save" type="button">保存する</button></div>';
     const dateEl = $('#date'), listEl = $('#list'), msgEl = $('#msg'), saveEl = $('#save');
@@ -587,7 +587,7 @@
     });
     function refreshSum(h) {
       const u = document.getElementById('up_' + h).value, d = document.getElementById('dn_' + h).value;
-      document.getElementById('sum_' + h).textContent = (u !== '' && d !== '') ? '合計 ' + fmt(Number(u) + Number(d)) : '';
+      document.getElementById('sum_' + h).textContent = (u !== '' || d !== '') ? '合計 ' + fmt(Number(u) + Number(d)) : '';
     }
     listEl.addEventListener('input', e => {
       const el = e.target; if (el.tagName !== 'INPUT') return;
@@ -599,15 +599,19 @@
       listEl.querySelectorAll('.f').forEach(f => f.classList.remove('bad'));
       const date = dateEl.value;
       if (!date) { showMsg('err', '日付を入れてください。'); return; }
-      const values = {}, lines = []; let bad = null;
+      const values = {}, lines = [], autoZero = [];
       HOUSES.forEach(h => {
         const u = document.getElementById('up_' + h).value, d = document.getElementById('dn_' + h).value;
-        if (u === '' && d === '') return;
-        if (u === '' || d === '') { const id = (u === '' ? 'up_' : 'dn_') + h; document.getElementById(id).parentNode.classList.add('bad'); bad = bad || document.getElementById(id); return; }
-        values[h] = { up: u, down: d }; lines.push(h + '：' + fmt(Number(u) + Number(d)));
+        if (u === '' && d === '') {
+          values[h] = { up: '', down: '', fillBlankOnly: true };
+          autoZero.push(h);
+          return;
+        }
+        values[h] = { up: u === '' ? '0' : u, down: d === '' ? '0' : d };
+        lines.push(h + '：' + fmt(Number(u) + Number(d)));
       });
-      if (bad) { bad.focus(); showMsg('err', '上と下の両方を入力してください（赤い欄）。'); return; }
-      if (!lines.length) { showMsg('err', '入力がありません。'); return; }
+      if (!lines.length && !window.confirm(md(date) + ' の全鶏舎が空欄です。未登録の鶏舎のみ0で保存しますか？（入力済みは保持）')) return;
+      if (autoZero.length) lines.push('上下空欄：' + autoZero.join('・') + '（未登録時のみ0／入力済み保持）');
       const item = { id: uid(), type: 'count', status: 'pending', createdAt: Date.now(), date: date,
         summary: '個数（' + md(date) + '）' + lines.join(' / '), payload: { date: date, values: values } };
       if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
