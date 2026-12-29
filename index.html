@@ -168,6 +168,7 @@
   // ===== 設定（ここだけ書き換えれば動きます） =====
   const API_URL = 'https://script.google.com/macros/s/AKfycbzvtM36jGqPKXJgbzeQRl6R9tpzNWmZYq5HYVxe_vZ_msrGd29FayIaTecg486sbBuM/exec';
   // 共通キー廃止
+  const LINK_OFFICE = API_URL + '?page=office';     // 事務所入力専用（認証引継ぎ）
   const LINK_VIEW = API_URL + '?page=view';         // 項目別データ閲覧
   const LINK_VIEW_HOUSE = API_URL + '?page=house';  // ロット別データ閲覧
   const LINK_REPAIR = 'https://script.google.com/macros/s/AKfycbz0Ql5paSIQLswghx4B2pCZYqAW6Ar6h5milBVkqBTLySx_p1LmVhDXj6EsyrXnazLNsA/exec';
@@ -798,6 +799,15 @@
       '<footer>YOKOHAMA FARM CO., LTD. - KIMITSU FARM</footer></div>';
   }
   
+  // 専用URL #office からだけ表示する。既存ホームには項目を追加しない。
+  function renderOfficeEntry() {
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>事務所入力</h2></div>' +
+      '<p>電波のある所で開いてください。ポータルの端末認証を引き継ぎます。</p>' +
+      '<div class="grid"><a class="card wide" href="' + LINK_OFFICE + '" target="_blank" rel="noopener"><div class="ico pale">📝</div><div><div class="en">OFFICE INPUT</div><div class="ja">事務所入力を開く</div></div></a></div></div>';
+  }
+
   // ===== 初回認証・端末管理 =====
   const AUTH_K='seito.auth.web.v1';
   let authSession=store.get(AUTH_K,null),authEnabled=false;
@@ -906,7 +916,7 @@
       if(!r.ok)throw new Error(r.error);
       const url=next+'#handoff='+r.code;
       if(popup)popup.location.replace(url);else location.assign(url);
-    }catch(err){if(popup)popup.close();alert('閲覧認証に失敗しました。電波のある所で再度お試しください。');}
+    }catch(err){if(popup)popup.close();alert(next === LINK_OFFICE ? '事務所入力の認証に失敗しました。電波のある所で再度お試しください。' : '閲覧認証に失敗しました。電波のある所で再度お試しください。');}
   });
 
   // ===== 起動 =====
@@ -920,6 +930,7 @@
     else if (h === 'eggw') renderEggW();
     else if (h === 'queue') renderQueue();
     else if (h === 'yakuhin-setup') renderYakuhinSetup();
+    else if (h === 'office') renderOfficeEntry();
     else if (h === 'viewmenu') renderViewMenu();   // ← この行を追加
     else renderHome();
     renderSync();
