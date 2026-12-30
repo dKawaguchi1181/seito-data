@@ -127,6 +127,20 @@
   .install { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--info); color: var(--info-ink); font-size: 14px; line-height: 1.7; }
   footer { text-align: center; margin-top: 26px; font-size: 11px; color: #94a3b8; font-weight: 600; letter-spacing: .04em; }
 
+
+  /* 個数入力 急減確認（独立機能） */
+  .cw-dialog { color: #18252b; width: min(92vw, 440px); max-height: 88vh; overflow: auto; padding: 18px; border: 1px solid #d69b38; border-radius: 18px; background: #fff; box-shadow: 0 10px 35px #1118; }
+  .cw-dialog::backdrop { background: #15212b99; }
+  .cw-title { margin: 0 0 12px; color: #8a4c03; font-size: 21px; }
+  .cw-card { border: 1px solid #ebdeca; border-radius: 12px; padding: 12px; margin: 9px 0; background: #fffcf7; }
+  .cw-card b { font-size: 18px; }
+  .cw-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+  .cw-col span { display: block; color: #58636c; font-size: 12px; }
+  .cw-col strong { display: block; font-size: 19px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .cw-loss { background: #fbe4e1; color: #a12c24; border-radius: 8px; padding: 6px; font-size: 23px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+  .cw-dialog .cw-btn { display: block; width: 100%; font: inherit; min-height: 48px; margin-top: 10px; border: 0; border-radius: 11px; background: #1c5a3c; color: #fff; font-weight: 700; cursor: pointer; }
+  .cw-dialog .cw-back { background: #eef2f6; color: #213c30; }
+
   /* 未送信一覧 */
   .qi { margin-top: 10px; background: var(--panel); border-radius: 12px; padding: 12px 14px; border-left: 5px solid #f0a400; }
   .qi.err { border-left-color: #c0392b; }
@@ -309,7 +323,7 @@
   async function refreshContext() {
     try {
       const r = await api('context', {});
-      if (r && r.ok && r.data) { store.set(CK, { at: Date.now(), contexts: r.data.contexts || {} }); online = true; }
+      if (r && r.ok && r.data) { store.set(CK, { at: Date.now(), contexts: r.data.contexts || {}, monitor: r.data.monitor || {} }); online = true; }
     } catch (e) { /* 電波なし：何もしない */ }
   }
 
@@ -569,6 +583,62 @@
     render();
   }
 
+
+  // 個数警報: サーバーの参考値があるときだけ判定。空欄自動0は警報対象外。
+  function countWarningRows(values, date, context, now) {
+    const age = now - Number(context && context.at);
+    if (!Number.isFinite(age) || age < 0 || age > 24 * 3600000) return [];
+    const ref = context.monitor && context.monitor[date];
+    if (!ref) return [];
+    return Object.keys(values).flatMap(h => {
+      const v = values[h], r = ref[h];
+      if (!v || v.fillBlankOnly || !r) return [];
+      const prev = Number(r.prev), cut = Number(r.cut), current = Number(v.up) + Number(v.down);
+      if (!Number.isFinite(prev) || prev <= 0 || !Number.isFinite(cut) || cut <= 0 || cut > 100 || !Number.isFinite(current) || current < 0) return [];
+      const loss = 100 * (1 - current / prev);
+      return loss + 1e-9 >= cut ? [{house:h,prev,current,loss}] : [];
+    });
+  }
+  function confirmCountWarning(rows) {
+    let dialog;
+    const fallback = () => window.confirm('個数の急減を検知しました。数値が正しければOKで保存します。\n' +
+      rows.map(x => x.house+'：前日 '+fmt(x.prev)+' → 今回 '+fmt(x.current)+'（−'+x.loss.toFixed(2)+'%）').join('\n'));
+    return new Promise(resolve => {
+      try {
+        dialog = document.createElement('dialog');
+        if (typeof dialog.showModal !== 'function') { resolve(fallback()); return; }
+        dialog.className = 'cw-dialog';
+        dialog.setAttribute('aria-labelledby','cw-warning-title');
+        const title = document.createElement('h2');
+        title.id = 'cw-warning-title'; title.className = 'cw-title'; title.textContent = '⚠ 個数の急減を検知'; dialog.append(title);
+        const hint = document.createElement('p'); hint.textContent = '入力値に間違いがないか確認してください。'; dialog.append(hint);
+        function node(tag, text, cls) { const e=document.createElement(tag); e.textContent=text; if(cls)e.className=cls; return e; }
+        rows.forEach(x => {
+          const card=node('div','','cw-card'); card.append(node('b',x.house+'鶏舎'));
+          const cols=node('div','','cw-cols');
+          const prev=node('div','','cw-col'); prev.append(node('span','前日個数'),node('strong',fmt(x.prev)+' 個'));
+          const current=node('div','','cw-col'); current.append(node('span','今回の入力'),node('strong',fmt(x.current)+' 個'));
+          cols.append(prev,current); card.append(cols,node('div','前日比 −'+x.loss.toFixed(2)+'%','cw-loss')); dialog.append(card);
+        });
+        const yes=node('button','確認して保存する','cw-btn'), no=node('button','入力に戻る','cw-btn cw-back');
+        yes.type='button'; no.type='button'; dialog.append(yes,no);
+        let settled=false;
+        function finish(ok) {
+          if(settled)return; settled=true;
+          try { if(dialog.open)dialog.close(); } catch(_){}
+          dialog.remove(); resolve(ok);
+        }
+        yes.addEventListener('click',()=>finish(true)); no.addEventListener('click',()=>finish(false));
+        dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});
+        dialog.addEventListener('close',()=>finish(false));
+        document.body.append(dialog); dialog.showModal(); no.focus();
+      } catch (_) {
+        if(dialog)dialog.remove();
+        try {resolve(fallback());} catch(e) {resolve(true);}
+      }
+    });
+  }
+
   // ===== 画面：個数入力 =====
   function renderCount() {
     view.innerHTML =
@@ -596,7 +666,8 @@
       const n = norm(el.value, 'int'); if (n !== el.value) el.value = n;
       el.parentNode.classList.remove('bad'); refreshSum(el.dataset.h);
     });
-    saveEl.addEventListener('click', () => {
+    saveEl.addEventListener('click', async () => {
+      if (saveEl.disabled) return;
       msgEl.hidden = true;
       listEl.querySelectorAll('.f').forEach(f => f.classList.remove('bad'));
       const date = dateEl.value;
@@ -614,6 +685,17 @@
       });
       if (!lines.length && !window.confirm(md(date) + ' の全鶏舎が空欄です。未登録の鶏舎のみ0で保存しますか？（入力済みは保持）')) return;
       if (autoZero.length) lines.push('上下空欄：' + autoZero.join('・') + '（未登録時のみ0／入力済み保持）');
+      // 保存前の確認のみ（保存内容・キュー・送信IDは既存処理を維持）
+      let cwRows = [];
+      try { cwRows = countWarningRows(values, date, store.get(CK, {}), Date.now()); } catch (_) {}
+      if (cwRows.length) {
+        saveEl.disabled = true;
+        let approved = true;
+        try { approved = await confirmCountWarning(cwRows); } catch (_) {}
+        finally { saveEl.disabled = false; }
+        if (!approved || !document.body.contains(saveEl) || dateEl.value !== date) return;
+      }
+
       const item = { id: uid(), type: 'count', status: 'pending', createdAt: Date.now(), date: date,
         summary: '個数（' + md(date) + '）' + lines.join(' / '), payload: { date: date, values: values } };
       if (!enqueue(item)) { showMsg('err', 'この端末に保存できませんでした。ブラウザの設定（プライベートモードなど）を確認してください。'); return; }
