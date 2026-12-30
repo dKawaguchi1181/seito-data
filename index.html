@@ -386,6 +386,7 @@
       '<div class="grid">' +
            '<a class="card wide" href="#viewmenu"><div class="ico pale">📊</div><div><div class="en">VIEW DATA</div><div class="ja">ロット別・項目別のデータ閲覧</div></div></a>' +
       '<a class="card wide" href="' + LINK_OFFICE + '"><div class="ico pale">📝</div><div><div class="en">OFFICE INPUT</div><div class="ja">事務所入力</div></div></a>' +
+      '<a class="card wide" href="#milfee"><div class="ico teal">🌾</div><div><div class="en">Milfee</div><div class="ja">飼料タンク・入力／閲覧</div></div></a>' +
       '<a class="card" href="' + LINK_REPAIR + '" target="_blank" rel="noopener"><span class="badge b-net">REPORT</span><div class="ico orange">🔧</div><div class="en">REPAIR LOG</div><div class="ja">設備修理の入力</div></a>' +
       '<a class="card" href="' + LINK_REPAIR_LIST + '" target="_blank" rel="noopener"><span class="badge b-net">LIST</span><div class="ico pale">📋</div><div class="en">REPAIR LIST</div><div class="ja">修理履歴の閲覧</div></a>' +
       '<a class="card" href="' + LINK_MAINT_INPUT + '" target="_blank" rel="noopener"><span class="badge b-net">修理G</span><div class="ico orange">🛠️</div><div class="en">MAINTENANCE INPUT</div><div class="ja">メンテナンス入力</div></a>' +
@@ -458,6 +459,50 @@
       }
       input.value = '';
       yakuhinOpen(k);
+    };
+  }
+
+  // Milfee: independent operator access, no bearer key or portal auth passed in public source.
+  const MILFEE_URL = 'https://script.google.com/macros/s/AKfycbwTNKmPqnkhQps5Ax2SoSWktJZt5C17HjAePVPI6hfKybVCYpkih21ZNRKQG9BIo1FzGA/exec';
+  const MILFEE_K = 'seito.milfee.operator.v1';
+  function milfeeValid(k) { return typeof k === 'string' && /^[a-f0-9]{64}$/.test(k); }
+  function milfeeParse(raw) {
+    try {
+      const u = new URL(String(raw || '').trim()), expected = new URL(MILFEE_URL);
+      if (u.origin !== expected.origin || u.pathname !== expected.pathname ||
+          u.username || u.password || u.hash ||
+          u.searchParams.getAll('k').length !== 1 ||
+          [...u.searchParams.keys()].some(k => k !== 'k' && k !== 'page') ||
+          (u.searchParams.has('page') && u.searchParams.get('page') !== 'mobile')) return '';
+      const k = u.searchParams.get('k');
+      return milfeeValid(k) ? k : '';
+    } catch (_) { return ''; }
+  }
+  function milfeeOpen(k) {
+    if (!authEnabled || !milfeeValid(k)) return;
+    const u = new URL(MILFEE_URL);
+    u.searchParams.set('k',k);u.searchParams.set('page','mobile');
+    location.assign(u.href);
+  }
+  function renderMilfee() {
+    const k = store.get(MILFEE_K,null);
+    view.innerHTML =
+      '<div class="page"><a class="back" href="#home">‹ ホーム</a>' +
+      '<div class="top"><h2>Milfee 飼料タンク管理</h2></div>' +
+      '<p>電波のある場所で使用します。入力・閲覧はMilfee担当者専用です。</p>' +
+      (milfeeValid(k)?'<button class="btn primary" id="milfee-go" style="width:100%">Milfee 入力・閲覧を開く</button>':'<p class="hint">初回は管理者から配布されたMilfee専用URLを設定してください。</p>') +
+      '<details '+(milfeeValid(k)?'':'open')+'><summary>専用URLの設定・変更</summary>' +
+      '<form id="milfee-form"><label for="milfee-url">担当者専用URL</label>' +
+      '<input id="milfee-url" type="password" placeholder="専用URLを貼り付け" autocomplete="off" autocapitalize="off" spellcheck="false" required style="box-sizing:border-box;width:100%;margin:8px 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;font:16px sans-serif">' +
+      '<button class="btn primary" type="submit" style="width:100%">この端末に保存して開く</button></form>' +
+      '<p class="hint" id="milfee-msg" role="status"></p></details></div>';
+    const go=$('#milfee-go');if(go)go.onclick=()=>milfeeOpen(k);
+    $('#milfee-form').onsubmit=e=>{
+      e.preventDefault();if(!authEnabled)return;
+      const input=$('#milfee-url'), key=milfeeParse(input.value), msg=$('#milfee-msg');
+      if(!key){msg.textContent='Milfeeの担当者専用URLを確認してください。';return;}
+      if(!store.set(MILFEE_K,key)||store.get(MILFEE_K,null)!==key){msg.textContent='端末に保存できませんでした。管理者に連絡してください。';return;}
+      input.value='';milfeeOpen(key);
     };
   }
 
@@ -1033,6 +1078,7 @@
     else if (h === 'eggw') renderEggW();
     else if (h === 'queue') renderQueue();
     else if (h === 'yakuhin-setup') renderYakuhinSetup();
+    else if (h === 'milfee') renderMilfee();
     else if (h === 'office') renderOfficeEntry();
     else if (h === 'viewmenu') renderViewMenu();   // ← この行を追加
     else renderHome();
