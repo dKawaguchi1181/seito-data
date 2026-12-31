@@ -484,7 +484,7 @@
   function renderMilfee(){
     view.innerHTML='<div class="page"><a class="back" href="#home">‹ ホーム</a>'+
       '<div class="top"><h2>Milfee 飼料タンク管理</h2></div>'+
-      '<p class="hint">電波のある場所で利用します。ZIP取込・補正は担当者画面から行います。</p>'+
+      '<p class="hint">電波のある場所で利用します。</p><button class="btn primary" id="mf-import" style="width:100%;margin-bottom:10px" type="button">ZIP取り込み・確認</button><p id="mf-launch-msg" role="status"></p>'+
       '<div style="display:flex;gap:8px"><button class="btn primary" id="mf-read" type="button" style="flex:1">閲覧</button><button class="btn" id="mf-input" type="button" style="flex:1">入力</button></div>'+
       '<div id="mf-view" style="margin-top:12px"><div style="display:flex;gap:8px;align-items:center"><input id="mf-day" class="date" type="date" aria-label="計測日" max="'+mfNow().slice(0,10)+'"><button class="btn" id="mf-refresh" type="button">更新</button></div>'+
       '<p id="mf-load" role="status">接続中…</p><div id="mf-table"></div><p class="hint">保留・欠測・再確認・未確定は残量の数値にしません。</p></div>'+
@@ -525,6 +525,14 @@
       if(!MF_HOUSES.includes(p.house)||!['1','2','both'].includes(p.tank)||!MF_TYPES.includes(p.type)){msg.textContent='鶏舎、タンク、状態を選択してください。';return;}
       if(!store.set(MF_QUEUE,p)||store.get(MF_QUEUE,null)?.id!==p.id){msg.textContent='端末に保存できません。登録は行っていません。';return;}
       send();
+    };
+    const launch=$('#mf-import'),launchMsg=$('#mf-launch-msg');
+    launch.onclick=async()=>{
+      launch.disabled=true;launchMsg.textContent='取り込み画面へ接続中…';
+      try{const r=await mfApi('launch',{});if(!authValid(r.session))throw Error('接続情報が不正です。');
+        if(!document.body.contains(launch))return;
+        const url=new URL(MILFEE_URL);url.searchParams.set('session',r.session);location.assign(url.href);
+      }catch(e){launchMsg.textContent=e.message;launch.disabled=false;}
     };
     read.onclick=()=>{switchTab(false);refresh(date.value);};input.onclick=()=>{switchTab(true);showPending();};
     retry.onclick=send;$('#mf-refresh').onclick=()=>refresh(date.value);date.onchange=()=>refresh(date.value);
